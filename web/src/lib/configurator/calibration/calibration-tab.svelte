@@ -21,7 +21,6 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import { liveTravelQueryContext } from "../queries/live-travel-query.svelte"
   import CalibrationKeyboard from "./calibration-keyboard.svelte"
   import CalibrationMenu from "./calibration-menu.svelte"
-  import { CalibrationState, calibrationStateContext } from "./state.svelte"
 
   const {
     ...props
@@ -29,7 +28,6 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
   const { tab } = $derived(globalStateContext.get())
   const liveTravelQuery = liveTravelQueryContext.get()
-  calibrationStateContext.set(new CalibrationState())
 
   // Poll live key travel only while this tab is open.
   $effect(() => {

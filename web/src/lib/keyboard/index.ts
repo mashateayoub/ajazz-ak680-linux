@@ -38,6 +38,7 @@ export type KeyboardState = {
 }
 
 export type KeyboardAction = {
+  /** Close the device; the app returns to the connection screen. */
   disconnect(): Promise<void>
   forget(): Promise<void>
   factoryReset(): Promise<void>
@@ -65,7 +66,7 @@ export type KeyboardAction = {
   }): Promise<void>
   setRapidTrigger(params: { keys: number[]; enabled: boolean }): Promise<void>
   /** Replace all per-key travel settings (profile import). */
-  restoreTravel(travel: KeyTravel[]): Promise<void>
+  restoreTravel(travel: KeyTravel[], profile?: number): Promise<void>
   getMagnetismMode(): Promise<MagnetismMode>
   setMagnetismMode(mode: MagnetismMode): Promise<void>
   /** Live key travel (0.01 mm) per matrix slot. */

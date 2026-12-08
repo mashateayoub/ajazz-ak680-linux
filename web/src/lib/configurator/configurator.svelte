@@ -17,6 +17,10 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import { keyboardContext, type Keyboard } from "$lib/keyboard"
   import { Tabs } from "bits-ui"
   import { onDestroy } from "svelte"
+  import {
+    CalibrationState,
+    calibrationStateContext,
+  } from "./calibration/state.svelte"
   import { setConfiguratorStateContext } from "./context.svelte"
   import ConfiguratorLayout from "./layout.svelte"
   import { setConfiguratorQueryContext } from "./queries"
@@ -36,6 +40,8 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   keyboardContext.set(keyboard)
   setConfiguratorStateContext()
   setConfiguratorQueryContext()
+  // above the responsive layout: a relayout must not lose a running calibration
+  calibrationStateContext.set(new CalibrationState())
 
   // stop background polling when the keyboard disconnects / the page changes
   const profileQuery = profileQueryContext.get()

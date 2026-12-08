@@ -15,7 +15,9 @@
 
 import type { Keycode } from "$lib/ajazz/protocol"
 import { keyboardContext } from "$lib/keyboard"
+import { isProtectedKeycode } from "$lib/keycodes"
 import { Context, resource, type ResourceReturn } from "runed"
+import { toast } from "svelte-sonner"
 import { optimisticUpdate } from "."
 import { globalStateContext } from "../context.svelte"
 
@@ -35,6 +37,13 @@ export class KeymapQuery {
 
   async set(params: { layer: number; key: number; keycode: Keycode }) {
     const { layer, key, keycode } = params
+    const existing = this.keymap.current?.[layer]?.[key]
+    if (existing !== undefined && isProtectedKeycode(existing)) {
+      toast.error(
+        "This key has a binding made in the official app (macro, lighting or connection key); change it there.",
+      )
+      return
+    }
     const profile = this.#profile
     await optimisticUpdate({
       resource: this.keymap,
@@ -52,6 +61,11 @@ export class KeymapQuery {
    * when the call started; it stops if the keyboard switches profile meanwhile.
    */
   async setMany(changes: { layer: number; key: number; keycode: Keycode }[]) {
+    // keep bindings made in the official app
+    changes = changes.filter(
+      ({ layer, key }) =>
+        !isProtectedKeycode(this.keymap.current?.[layer]?.[key] ?? 0),
+    )
     if (changes.length === 0) return
     const profile = this.#profile
     await optimisticUpdate({

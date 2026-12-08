@@ -20,6 +20,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import { Badge } from "$lib/components/ui/badge"
   import { Button } from "$lib/components/ui/button"
   import { keyboardContext, LAYER_BASE } from "$lib/keyboard"
+  import { isProtectedKeycode } from "$lib/keycodes"
   import { cn, type WithoutChildren } from "$lib/utils"
   import { toast } from "svelte-sonner"
   import type { HTMLAttributes } from "svelte/elements"
@@ -76,26 +77,33 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   async function exportActive() {
     busy = true
     try {
-      const [keymap, travel, lighting] = [
-        await keyboard.getKeymap({ profile: activeProfile ?? 0 }),
-        await keyboard.getTravel(),
-        await keyboard.getLighting(),
-      ]
-      const data: z.infer<typeof profileFileSchema> = {
-        format: "ajazz-config-profile",
-        version: 1,
-        keyboard: name,
-        keymap: keymap[LAYER_BASE],
-        travel,
-        lighting,
-      }
-      const a = document.createElement("a")
-      a.href = URL.createObjectURL(
-        new Blob([JSON.stringify(data, null, 1)], { type: "application/json" }),
-      )
-      a.download = `${name}-profile-${(activeProfile ?? 0) + 1}.json`
-      a.click()
-      URL.revokeObjectURL(a.href)
+      await profileQuery.locked(async () => {
+        // read everything from one profile and make sure it didn't change
+        const profile = await keyboard.getProfile()
+        const keymap = await keyboard.getKeymap({ profile })
+        const travel = await keyboard.getTravel()
+        const lighting = await keyboard.getLighting()
+        if ((await keyboard.getProfile()) !== profile) {
+          throw new Error("the keyboard switched profile while reading")
+        }
+        const data: z.infer<typeof profileFileSchema> = {
+          format: "ajazz-config-profile",
+          version: 1,
+          keyboard: name,
+          keymap: keymap[LAYER_BASE],
+          travel,
+          lighting,
+        }
+        const a = document.createElement("a")
+        a.href = URL.createObjectURL(
+          new Blob([JSON.stringify(data, null, 1)], {
+            type: "application/json",
+          }),
+        )
+        a.download = `${name}-profile-${profile + 1}.json`
+        a.click()
+        URL.revokeObjectURL(a.href)
+      })
     } catch (err) {
       toast.error(`Export failed: ${err}`)
     } finally {
@@ -113,36 +121,53 @@ this program. If not, see <https://www.gnu.org/licenses/>.
       busy = true
       const profile = activeProfile ?? 0
       let wrote = false
+      let kept = 0
       try {
         const data = profileFileSchema.parse(JSON.parse(await file.text()))
-        // everything goes to the profile that was active when import started
-        const ensureProfile = async () => {
-          if ((await keyboard.getProfile()) !== profile) {
-            throw new Error("the keyboard switched profile")
+        await profileQuery.locked(async () => {
+          // everything goes to the profile that was active when import started
+          const ensureProfile = async () => {
+            if ((await keyboard.getProfile()) !== profile) {
+              throw new Error("the keyboard switched profile")
+            }
           }
-        }
-        await ensureProfile()
-        const current = await keyboard.getKeymap({ profile })
-        for (const [key, keycode] of data.keymap.entries()) {
-          if (current[LAYER_BASE][key] === keycode) continue
-          await keyboard.setKey({ profile, layer: LAYER_BASE, key, keycode })
+          await ensureProfile()
+          const current = await keyboard.getKeymap({ profile })
+          for (const [key, keycode] of data.keymap.entries()) {
+            if (current[LAYER_BASE][key] === keycode) continue
+            // never overwrite bindings made in the official app (macros, …),
+            // and never write ones this app cannot edit
+            if (
+              isProtectedKeycode(current[LAYER_BASE][key]) ||
+              isProtectedKeycode(keycode)
+            ) {
+              kept++
+              continue
+            }
+            await keyboard.setKey({ profile, layer: LAYER_BASE, key, keycode })
+            wrote = true
+          }
+          // Advanced modes (DKS, mod-tap, toggle, snap) depend on settings the
+          // file doesn't carry: keep the destination's mode, take only the
+          // Rapid Trigger bit from the file.
+          const currentTravel = await keyboard.getTravel()
+          const travel = data.travel.map((t, i) => ({
+            ...t,
+            mode:
+              (currentTravel[i].mode & ~RAPID_TRIGGER) |
+              (t.mode & RAPID_TRIGGER),
+          }))
+          await keyboard.restoreTravel(travel, profile)
           wrote = true
-        }
-        // Advanced modes (DKS, mod-tap, toggle, snap) depend on settings the
-        // file doesn't carry: keep the destination's mode, take only the
-        // Rapid Trigger bit from the file.
-        const currentTravel = await keyboard.getTravel()
-        const travel = data.travel.map((t, i) => ({
-          ...t,
-          mode:
-            (currentTravel[i].mode & ~RAPID_TRIGGER) | (t.mode & RAPID_TRIGGER),
-        }))
-        await ensureProfile()
-        await keyboard.restoreTravel(travel)
-        wrote = true
-        await ensureProfile()
-        await keyboard.setLighting(data.lighting)
-        toast.success(`Imported into profile ${profile + 1}.`)
+          await ensureProfile()
+          await keyboard.setLighting(data.lighting)
+        })
+        toast.success(
+          `Imported into profile ${profile + 1}.` +
+            (kept
+              ? ` ${kept} special key binding(s) were kept as they were.`
+              : ""),
+        )
       } catch (err) {
         if (err instanceof z.ZodError || err instanceof SyntaxError) {
           toast.error("This file is not a profile exported by this app.")

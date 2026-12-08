@@ -82,8 +82,25 @@ export class ProfileQuery {
     )
   }
 
+  /** While > 0 (import/export running), the app doesn't switch profiles. */
+  locks = $state(0)
+
+  /** Run `fn` with app-initiated profile switches blocked. */
+  async locked<T>(fn: () => Promise<T>): Promise<T> {
+    this.locks++
+    try {
+      return await fn()
+    } finally {
+      this.locks--
+    }
+  }
+
   /** Make `profile` active on the keyboard (travel and lighting follow it). */
   async activate(profile: number) {
+    if (this.locks > 0) {
+      toast.error("Wait until the import or export has finished.")
+      return
+    }
     try {
       await this.#keyboard.setProfile(profile)
       this.#globalState.setProfile(profile)

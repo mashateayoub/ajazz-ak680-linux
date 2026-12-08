@@ -122,3 +122,14 @@ export function getCategorizedKeycodes(): [KeycodeCategory, number[]][] {
     ["Mouse", supported(mouseKeycodes)],
   ]
 }
+
+/**
+ * Bindings this app can show but not edit (macros, lighting/connection keys,
+ * modifier combos made in the official app, unknown codes). Writes must not
+ * replace them: change them with the official app.
+ */
+export function isProtectedKeycode(keycode: number) {
+  if (keycode === Keycode.KC_NO) return false
+  const { category } = getKeycodeMetadata(keycode)
+  return category === "Keyboard" || category === "Unknown"
+}

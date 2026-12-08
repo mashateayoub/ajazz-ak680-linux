@@ -203,7 +203,7 @@ export class AjazzDevice {
    * Make every key's travel settings equal `next` (e.g. an imported profile),
    * writing only the arrays and pages that differ.
    */
-  async restoreTravel(next: KeyTravel[]) {
+  async restoreTravel(next: KeyTravel[], expectedProfile?: number) {
     if (next.length !== P.MATRIX_SIZE)
       throw new RangeError("need one entry per matrix slot")
     for (const [k, sub] of Object.entries(TRAVEL_SUBS) as [
@@ -211,6 +211,16 @@ export class AjazzDevice {
       number,
     ][]) {
       await this.link.batch(async (l) => {
+        // travel writes go to the active profile: check it inside the batch,
+        // so nothing can switch it between the check and the writes
+        if (expectedProfile !== undefined) {
+          const active = P.decodeProfile(await this.q(P.getProfile(), l))
+          if (active !== expectedProfile) {
+            throw new Error(
+              `the keyboard switched to profile ${active + 1}; stopped`,
+            )
+          }
+        }
         const current = await this.readArray(sub, l)
         const values = next.map((t) => t[k])
         const changed = values.flatMap((v, i) => (v !== current[i] ? [i] : []))

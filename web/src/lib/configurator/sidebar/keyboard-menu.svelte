@@ -23,6 +23,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import * as DropdownMenu from "$lib/components/ui/dropdown-menu"
   import * as Sidebar from "$lib/components/ui/sidebar"
   import { keyboardContext } from "$lib/keyboard"
+  import { toast } from "svelte-sonner"
   import { profileQueryContext } from "../queries/profile-query.svelte"
 
   const keyboard = keyboardContext.get()
@@ -78,7 +79,10 @@ this program. If not, see <https://www.gnu.org/licenses/>.
         {:else}
           <DropdownMenu.Item
             class="gap-2 p-2"
-            onSelect={() => keyboard.forget()}
+            onSelect={() =>
+              keyboard
+                .forget()
+                .catch((err) => toast.error(`Disconnect failed: ${err}`))}
           >
             <CableIcon class="size-4" />
             Disconnect

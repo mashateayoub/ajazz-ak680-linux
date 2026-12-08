@@ -44,14 +44,14 @@ export class DemoKeyboard implements Keyboard {
     keyboardDisabled: false,
     gamepadEnabled: false,
   }
-  #lighting: P.Lighting = {
+  #lighting: P.Lighting[] = [...Array(P.NUM_PROFILES)].map(() => ({
     mode: 1,
     brightness: 3,
     speed: 2,
     option: 0,
     rainbow: true,
     rgb: [255, 0, 0],
-  }
+  }))
   #sleep: P.SleepTimes = {
     bluetooth: 120,
     wireless: 120,
@@ -135,7 +135,10 @@ export class DemoKeyboard implements Keyboard {
         : t.mode & ~P.RAPID_TRIGGER & 0xff
     }
   }
-  async restoreTravel(travel: KeyTravel[]) {
+  async restoreTravel(travel: KeyTravel[], profile?: number) {
+    if (profile !== undefined && profile !== this.#profile) {
+      throw new Error("the keyboard switched profile; stopped")
+    }
     this.#travel[this.#profile] = travel.map((t) => ({ ...t }))
   }
   async getMagnetismMode() {
@@ -155,12 +158,12 @@ export class DemoKeyboard implements Keyboard {
 
   async getLighting() {
     return {
-      ...this.#lighting,
-      rgb: [...this.#lighting.rgb] as P.Lighting["rgb"],
+      ...this.#lighting[this.#profile],
+      rgb: [...this.#lighting[this.#profile].rgb] as P.Lighting["rgb"],
     }
   }
   async setLighting(lighting: P.Lighting) {
-    this.#lighting = { ...lighting }
+    this.#lighting[this.#profile] = { ...lighting }
   }
   async getSleepTimes() {
     return { ...this.#sleep }

@@ -297,3 +297,15 @@ describe("restoreTravel", () => {
     expect(after[99].actuation).toBe(200)
   })
 })
+
+describe("restoreTravel profile guard", () => {
+  it("writes nothing if another profile is active", async () => {
+    const { writes, dev } = fakeKeyboard() // fake reports profile 0
+    const target = (await dev.travel()).map((t) => ({ ...t, actuation: 123 }))
+    writes.length = 0
+    await expect(dev.restoreTravel(target, 1)).rejects.toThrow(/profile 1/)
+    expect(writes).toEqual([])
+    await dev.restoreTravel(target, 0)
+    expect(writes.length).toBeGreaterThan(0)
+  })
+})

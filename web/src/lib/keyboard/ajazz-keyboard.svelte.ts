@@ -52,13 +52,30 @@ export class AjazzKeyboard implements Keyboard {
     this.wireless = device.link.wireless
   }
 
+  /** Called once when the session ends (unplug or manual disconnect). */
+  onClosed: (() => void) | null = null
+
+  #closed() {
+    const cb = this.onClosed
+    this.onClosed = null
+    cb?.()
+  }
+
   async disconnect() {
-    if (this.hid.opened) await this.hid.close()
+    try {
+      if (this.hid.opened) await this.hid.close()
+    } finally {
+      this.#closed()
+    }
   }
 
   async forget() {
-    await this.disconnect()
-    await this.hid.forget()
+    try {
+      if (this.hid.opened) await this.hid.close()
+      await this.hid.forget()
+    } finally {
+      this.#closed()
+    }
   }
 
   factoryReset() {
@@ -120,8 +137,8 @@ export class AjazzKeyboard implements Keyboard {
     return this.device.setRapidTrigger(keys, enabled)
   }
 
-  restoreTravel(travel: KeyTravel[]) {
-    return this.device.restoreTravel(travel)
+  restoreTravel(travel: KeyTravel[], profile?: number) {
+    return this.device.restoreTravel(travel, profile)
   }
 
   getMagnetismMode() {
@@ -232,7 +249,9 @@ export async function connect(
       firmwareVersion,
     )
     const onHidDisconnect = (e: HIDConnectionEvent) => {
-      if (e.device !== hid) return
+      if (e.device === hid) keyboard.disconnect()
+    }
+    keyboard.onClosed = () => {
       navigator.hid.removeEventListener("disconnect", onHidDisconnect)
       onDisconnect(keyboard)
     }
