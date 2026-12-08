@@ -24,11 +24,12 @@ import { ProfileQuery, profileQueryContext } from "./profile-query.svelte"
 import { SettingsQuery, settingsQueryContext } from "./settings-query.svelte"
 import { TravelQuery, travelQueryContext } from "./travel-query.svelte"
 
+/** Returns true if the device write succeeded. */
 export async function optimisticUpdate<T>(options: {
   resource: ResourceReturn<T>
   optimisticFn: (current: T) => T
   updateFn: () => Promise<void>
-}) {
+}): Promise<boolean> {
   const { resource, optimisticFn, updateFn } = options
 
   const current = resource.current
@@ -36,10 +37,12 @@ export async function optimisticUpdate<T>(options: {
 
   try {
     await updateFn()
+    return true
   } catch (err) {
     if (current !== undefined) resource.mutate(current)
     console.error(err)
     toast.error(String(err))
+    return false
   } finally {
     resource.refetch()
   }

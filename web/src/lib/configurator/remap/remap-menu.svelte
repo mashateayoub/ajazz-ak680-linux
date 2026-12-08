@@ -31,10 +31,13 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 <FixedScrollArea class="p-4">
   <KeycodeAccordion
-    onKeycodeSelected={(keycode) => {
+    onKeycodeSelected={async (keycode) => {
       if (key === null) return
-      keymapQuery.set({ layer, key, keycode })
-      const index = allKeys.indexOf(key)
+      const target = key
+      const ok = await keymapQuery.set({ layer, key: target, keycode })
+      // move on only if it was written and the user hasn't picked another key
+      if (!ok || remapState.key !== target) return
+      const index = allKeys.indexOf(target)
       remapState.key =
         index !== -1 && index + 1 < allKeys.length ? allKeys[index + 1] : null
     }}

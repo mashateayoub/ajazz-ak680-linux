@@ -15,6 +15,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 <script lang="ts">
   import { DownloadIcon, UploadIcon } from "@lucide/svelte"
+  import type { KeyTravel } from "$lib/ajazz/device"
   import { MATRIX_SIZE, RAPID_TRIGGER } from "$lib/ajazz/protocol"
   import FixedScrollArea from "$lib/components/fixed-scroll-area.svelte"
   import { Badge } from "$lib/components/ui/badge"
@@ -111,6 +112,32 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     }
   }
 
+  /**
+   * Values must fit the keyboard's real travel (0.01 mm units) on every
+   * physical key; unused matrix slots keep whatever the export contained.
+   */
+  function invalidTravel(travel: KeyTravel[]): string | null {
+    const lim = keyboard.metadata.travel
+    const mm = (v: number) => Math.round(v * 100)
+    const ranges: [keyof KeyTravel, number, number][] = [
+      ["actuation", 1, mm(lim.max)],
+      ["release", 1, mm(lim.max)],
+      ["rtPress", 1, mm(lim.rtMax)],
+      ["rtRelease", 1, mm(lim.rtMax)],
+      ["deadZone", 0, mm(lim.deadZoneMax)],
+    ]
+    for (const { key } of keyboard.metadata.layout.keymap.flat()) {
+      for (const [field, lo, hi] of ranges) {
+        const v = travel[key][field]
+        if (v < lo || v > hi) {
+          const name = keyboard.metadata.keyNames[String(key)] ?? `key ${key}`
+          return `the file has ${field} = ${(v / 100).toFixed(2)} mm on ${name} (allowed ${(lo / 100).toFixed(2)}–${(hi / 100).toFixed(2)} mm); nothing was written`
+        }
+      }
+    }
+    return null
+  }
+
   function importActive() {
     const input = document.createElement("input")
     input.type = "file"
@@ -124,6 +151,8 @@ this program. If not, see <https://www.gnu.org/licenses/>.
       let kept = 0
       try {
         const data = profileFileSchema.parse(JSON.parse(await file.text()))
+        const bad = invalidTravel(data.travel)
+        if (bad) throw new Error(bad)
         await profileQuery.locked(async () => {
           // everything goes to the profile that was active when import started
           const ensureProfile = async () => {

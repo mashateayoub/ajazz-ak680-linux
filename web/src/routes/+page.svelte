@@ -26,13 +26,16 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   let connecting = $state(false)
   const hasWebHid = typeof navigator !== "undefined" && "hid" in navigator
 
-  const handleConnect = async () => {
+  const handleConnect = async (choose = false) => {
     connecting = true
     try {
-      keyboard = await connect(({ metadata: { name } }) => {
-        toast.success(`${name} disconnected.`)
-        keyboard = null
-      })
+      keyboard = await connect(
+        ({ metadata: { name } }) => {
+          toast.success(`${name} disconnected.`)
+          keyboard = null
+        },
+        { choose },
+      )
       if (keyboard) {
         toast.success(
           `Connected to ${keyboard.metadata.name} (${keyboard.wireless ? "2.4 GHz" : "USB"}).`,
@@ -71,6 +74,13 @@ this program. If not, see <https://www.gnu.org/licenses/>.
             <ShapesIcon /> Try Demo
           </Button>
         </div>
+        <button
+          class="mt-3 text-sm text-muted-foreground underline disabled:opacity-50"
+          disabled={!hasWebHid || connecting}
+          onclick={() => handleConnect(true)}
+        >
+          Choose another device (e.g. switch between dongle and USB cable)
+        </button>
         {#if !hasWebHid}
           <p class="mt-4 text-sm text-destructive">
             This browser has no WebHID. Use Chrome, Chromium, Edge or Brave.

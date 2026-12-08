@@ -335,3 +335,15 @@ describe("active-profile writes", () => {
     expect(writes.map((w) => w[0])).toEqual([P.CMD.SET_LEDPARAM])
   })
 })
+
+describe("checked Fn writes", () => {
+  it("refuse to write when the keyboard's OS mode differs", async () => {
+    const { writes, dev } = fakeKeyboard() // options reply: all zeros = win, fnIndex 0
+    await expect(
+      dev.setFnKeyChecked({ os: "mac", fnIndex: 0 }, 1, P.hidKeycode(0x35)),
+    ).rejects.toThrow(/OS mode changed/)
+    expect(writes).toEqual([])
+    await dev.setFnKeyChecked({ os: "win", fnIndex: 0 }, 1, P.hidKeycode(0x35))
+    expect(writes[0].slice(0, 4)).toEqual([P.CMD.SET_FN, 0, 0, 1])
+  })
+})

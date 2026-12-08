@@ -36,7 +36,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
   const settingsQuery = settingsQueryContext.get()
   const { current: lighting } = $derived(settingsQuery.lighting)
-  const effect = $derived(LIGHT_EFFECTS.find((e) => e.mode === lighting?.mode))
+  const shown = $derived(LIGHT_EFFECTS.find((e) => e.mode === lighting?.mode))
 
   const update = (patch: Partial<Lighting>) =>
     lighting && settingsQuery.setLighting({ ...lighting, ...patch })
@@ -49,6 +49,13 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     parseInt(hex.slice(5, 7), 16),
   ]
   let colorTimer: ReturnType<typeof setTimeout> | undefined
+  // a colour change still waiting for its debounce belongs to the profile
+  // it was made in: drop it when the profile (and so the lighting) changes
+  $effect(() => {
+    void settingsQuery.lightingProfile
+    return () => clearTimeout(colorTimer)
+  })
+  const ready = $derived(settingsQuery.lightingReady)
 </script>
 
 <div
@@ -63,11 +70,11 @@ this program. If not, see <https://www.gnu.org/licenses/>.
           () => String(lighting?.mode ?? ""),
           (v) => update({ mode: Number(v), option: 0 })
         }
-        disabled={!lighting}
+        disabled={!lighting || !ready}
         type="single"
       >
         <Select.Trigger class="w-64">
-          {effect?.name ?? (lighting ? `Mode ${lighting.mode}` : "…")}
+          {shown?.name ?? (lighting ? `Mode ${lighting.mode}` : "…")}
         </Select.Trigger>
         <Select.Content>
           {#each LIGHT_EFFECTS as e (e.mode)}
@@ -77,11 +84,11 @@ this program. If not, see <https://www.gnu.org/licenses/>.
       </Select.Root>
     </div>
 
-    {#if lighting && effect && effect.mode !== 0}
-      {#if effect.options}
+    {#if lighting && ready && shown && shown.mode !== 0}
+      {#if shown.options}
         <div class="flex flex-col gap-2">
           <span class="text-sm font-semibold">
-            {effect.mode === 13 ? "Picture" : "Direction"}
+            {shown.mode === 13 ? "Picture" : "Direction"}
           </span>
           <ToggleGroup.Root
             bind:value={
@@ -91,7 +98,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
             type="single"
             variant="outline"
           >
-            {#each effect.options as label, i (i)}
+            {#each shown.options as label, i (i)}
               <ToggleGroup.Item class="px-3" value={String(i)}
                 >{label}</ToggleGroup.Item
               >
@@ -100,7 +107,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
         </div>
       {/if}
 
-      {#if effect.mode !== 13}
+      {#if shown.mode !== 13}
         <CommitSlider
           bind:committed={
             () => lighting.brightness, (v) => update({ brightness: v })
@@ -113,7 +120,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
         />
       {/if}
 
-      {#if effect.speed}
+      {#if shown.speed}
         <CommitSlider
           bind:committed={() => lighting.speed, (v) => update({ speed: v })}
           display={(v) => `${v} / ${MAX_SPEED}`}
@@ -124,7 +131,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
         />
       {/if}
 
-      {#if effect.color}
+      {#if shown.color}
         <Switch
           bind:checked={() => lighting.rainbow, (v) => update({ rainbow: v })}
           description="Cycle through all colours instead of using one colour."

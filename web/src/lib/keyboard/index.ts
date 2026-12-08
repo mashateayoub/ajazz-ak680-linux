@@ -16,6 +16,7 @@
 import type { KeyTravel } from "$lib/ajazz/device"
 import type {
   Battery,
+  FnOs,
   KeyboardOptions,
   Keycode,
   Lighting,
@@ -28,6 +29,9 @@ import type { KeyboardMetadata } from "./metadata"
 /** Remap layers: the profile's normal layer, and the (global) Fn layer. */
 export const LAYER_BASE = 0
 export const LAYER_FN = 1
+
+/** Which Fn layer: it depends on the keyboard's OS mode and Fn index. */
+export type FnContext = { os: FnOs; fnIndex: number }
 
 export type KeyboardState = {
   id: string
@@ -49,12 +53,18 @@ export type KeyboardAction = {
   getBattery(): Promise<Battery | null>
 
   /** [base layer of `profile`, Fn layer], one keycode per matrix slot. */
-  getKeymap(params: { profile: number }): Promise<Keycode[][]>
+  /**
+   * [base layer of `profile`, Fn layer], one keycode per matrix slot. The Fn
+   * layer is the one of `fn` (OS mode and Fn index); default: the current one.
+   */
+  getKeymap(params: { profile: number; fn?: FnContext }): Promise<Keycode[][]>
+  /** For the Fn layer, `fn` must match the keyboard's current OS mode. */
   setKey(params: {
     profile: number
     layer: number
     key: number
     keycode: Keycode
+    fn?: FnContext
   }): Promise<void>
 
   /** Per-key travel settings of the active profile (0.01 mm units). */

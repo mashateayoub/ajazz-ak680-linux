@@ -16,7 +16,7 @@
 import { AjazzDevice, type KeyTravel } from "$lib/ajazz/device"
 import { DongleLink, SerialLink, WebHidPort, WiredLink } from "$lib/ajazz/link"
 import type * as P from "$lib/ajazz/protocol"
-import { LAYER_FN, type Keyboard } from "."
+import { LAYER_FN, type FnContext, type Keyboard } from "."
 import {
   knownKeyboards,
   metadataForDeviceId,
@@ -94,13 +94,13 @@ export class AjazzKeyboard implements Keyboard {
     return this.wireless ? this.device.battery() : null
   }
 
-  async getKeymap({ profile }: { profile: number }) {
+  async getKeymap({ profile, fn }: { profile: number; fn?: FnContext }) {
     // one request per key: read only the keys that exist on this keyboard
     const keys = this.metadata.layout.keymap.flat().map(({ key }) => key)
     const base = await this.device.keymap(profile, 0, keys)
-    const options = await this.device.keyboardOptions()
-    const fn = await this.device.fnLayer(options.os, options.fnIndex, keys)
-    return [base, fn]
+    const ctx = fn ?? (await this.device.keyboardOptions())
+    const fnLayer = await this.device.fnLayer(ctx.os, ctx.fnIndex, keys)
+    return [base, fnLayer]
   }
 
   async setKey(p: {
@@ -108,12 +108,12 @@ export class AjazzKeyboard implements Keyboard {
     layer: number
     key: number
     keycode: P.Keycode
+    fn?: FnContext
   }) {
     if (p.layer === LAYER_FN) {
-      // The Fn layer belongs to the OS mode the keyboard is in (KBOPTION);
-      // both commands name the OS the same way, each encodes its own byte.
-      const options = await this.device.keyboardOptions()
-      await this.device.setFnKey(options.os, options.fnIndex, p.key, p.keycode)
+      // The Fn layer belongs to the OS mode the keyboard is in (KBOPTION).
+      const expected = p.fn ?? (await this.device.keyboardOptions())
+      await this.device.setFnKeyChecked(expected, p.key, p.keycode)
     } else {
       await this.device.setKey(p.profile, 0, p.key, p.keycode)
     }
@@ -206,8 +206,14 @@ function pick(devices: HIDDevice[]) {
   )
 }
 
+/**
+ * Connect to the keyboard. `choose` always shows the browser's device picker
+ * (e.g. to switch from the dongle to the USB cable); otherwise a device the
+ * browser already has permission for is used directly.
+ */
 export async function connect(
   onDisconnect: (k: Keyboard) => void,
+  { choose = false }: { choose?: boolean } = {},
 ): Promise<Keyboard | null> {
   if (!("hid" in navigator)) {
     throw new Error(
@@ -219,7 +225,7 @@ export async function connect(
       "No keyboard description was built in (run tools/extract_layout.py).",
     )
   }
-  let hid = pick(await navigator.hid.getDevices())
+  let hid = choose ? undefined : pick(await navigator.hid.getDevices())
   if (!hid) {
     const { dongle, wired } = productIds()
     const granted = await navigator.hid.requestDevice({

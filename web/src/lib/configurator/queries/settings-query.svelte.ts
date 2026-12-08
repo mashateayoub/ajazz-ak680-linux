@@ -16,6 +16,7 @@
 import type { KeyboardOptions, Lighting, SleepTimes } from "$lib/ajazz/protocol"
 import { keyboardContext } from "$lib/keyboard"
 import { Context, resource, type ResourceReturn } from "runed"
+import { toast } from "svelte-sonner"
 import { optimisticUpdate } from "."
 import { globalStateContext } from "../context.svelte"
 import { keymapQueryContext } from "./keymap-query.svelte"
@@ -32,7 +33,12 @@ export class SettingsQuery {
   constructor() {
     this.lighting = resource(
       () => ({ profile: this.#profile }),
-      () => this.#keyboard.getLighting(),
+      async (p) => {
+        this.lightingProfile = null
+        const lighting = await this.#keyboard.getLighting()
+        this.lightingProfile = p.profile
+        return lighting
+      },
     )
     this.sleep = resource(
       () => {},
@@ -44,8 +50,22 @@ export class SettingsQuery {
     )
   }
 
-  setLighting(lighting: Lighting) {
+  /** Profile the loaded lighting belongs to (null while loading). */
+  lightingProfile: number | null = $state(null)
+
+  /** Whether `lighting` shows the current profile, so it can be edited. */
+  get lightingReady() {
+    return this.lightingProfile === this.#profile && !this.lighting.loading
+  }
+
+  async setLighting(lighting: Lighting) {
     const profile = this.#profile
+    // a full lighting write built from another profile's values would
+    // replace this profile's effect/colour too
+    if (!this.lightingReady) {
+      toast.info("Lighting is still loading; try again in a moment.")
+      return false
+    }
     return optimisticUpdate({
       resource: this.lighting,
       optimisticFn: () => lighting,

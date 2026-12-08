@@ -122,6 +122,26 @@ export class AjazzDevice {
     })
   }
 
+  /**
+   * Set an Fn-layer key only if the keyboard is still in the OS mode / Fn
+   * index the caller read the layer for (checked in the same transaction).
+   */
+  async setFnKeyChecked(
+    expected: { os: P.FnOs; fnIndex: number },
+    index: number,
+    keycode: P.Keycode,
+  ) {
+    await this.link.batch(async (l) => {
+      const o = P.decodeKeyboardOptions(await this.q(P.getKeyboardOptions(), l))
+      if (o.os !== expected.os || o.fnIndex !== expected.fnIndex) {
+        throw new Error(
+          "The keyboard's OS mode changed; the Fn layer is being reloaded, nothing was written.",
+        )
+      }
+      await this.w(P.setFnKey(o.os, o.fnIndex, index, keycode), l)
+    })
+  }
+
   async setFnKey(
     os: P.FnOs,
     fnIndex: number,

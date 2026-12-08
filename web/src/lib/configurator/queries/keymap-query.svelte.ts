@@ -14,7 +14,7 @@
  */
 
 import type { Keycode } from "$lib/ajazz/protocol"
-import { keyboardContext } from "$lib/keyboard"
+import { keyboardContext, type FnContext } from "$lib/keyboard"
 import { isProtectedKeycode } from "$lib/keycodes"
 import { Context, resource, type ResourceReturn } from "runed"
 import { toast } from "svelte-sonner"
@@ -28,6 +28,9 @@ export class KeymapQuery {
   #keyboard = keyboardContext.get()
   #profile = $derived(globalStateContext.get().profile)
 
+  /** OS mode / Fn index of the loaded Fn layer. */
+  #fn: FnContext | undefined
+
   /** Profile the loaded keymap belongs to (null while loading). */
   loadedProfile: number | null = $state(null)
 
@@ -36,7 +39,11 @@ export class KeymapQuery {
       () => ({ profile: this.#profile }),
       async (p) => {
         this.loadedProfile = null
-        const keymap = await this.#keyboard.getKeymap(p)
+        // read the OS mode once and use it for both the Fn read and later writes
+        const options = await this.#keyboard.getKeyboardOptions()
+        const fn: FnContext = { os: options.os, fnIndex: options.fnIndex }
+        const keymap = await this.#keyboard.getKeymap({ ...p, fn })
+        this.#fn = fn
         this.loadedProfile = p.profile
         return keymap
       },
@@ -54,25 +61,31 @@ export class KeymapQuery {
     return false
   }
 
-  async set(params: { layer: number; key: number; keycode: Keycode }) {
+  /** Returns true if the key was written. */
+  async set(params: {
+    layer: number
+    key: number
+    keycode: Keycode
+  }): Promise<boolean> {
     const { layer, key, keycode } = params
-    if (!this.#ready()) return
+    if (!this.#ready()) return false
     const existing = this.keymap.current?.[layer]?.[key]
     if (existing !== undefined && isProtectedKeycode(existing)) {
       toast.error(
         "This key has a binding made in the official app (macro, lighting or connection key); change it there.",
       )
-      return
+      return false
     }
     const profile = this.#profile
-    await optimisticUpdate({
+    const fn = this.#fn
+    return optimisticUpdate({
       resource: this.keymap,
       optimisticFn: (current) => {
         const ret = current.map((row) => [...row])
         ret[layer][key] = keycode
         return ret
       },
-      updateFn: () => this.#keyboard.setKey({ ...params, profile }),
+      updateFn: () => this.#keyboard.setKey({ ...params, profile, fn }),
     })
   }
 
@@ -104,7 +117,7 @@ export class KeymapQuery {
           if (this.#profile !== profile) {
             throw new Error("Profile changed during the update; stopped.")
           }
-          await this.#keyboard.setKey({ ...c, profile })
+          await this.#keyboard.setKey({ ...c, profile, fn: this.#fn })
         }
       },
     })
