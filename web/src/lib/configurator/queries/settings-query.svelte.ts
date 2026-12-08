@@ -1,0 +1,72 @@
+/*
+ * This program is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free Software
+ * Foundation, either version 3 of the License, or (at your option) any later
+ * version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE. See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along with
+ * this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+import type { KeyboardOptions, Lighting, SleepTimes } from "$lib/ajazz/protocol"
+import { keyboardContext } from "$lib/keyboard"
+import { Context, resource, type ResourceReturn } from "runed"
+import { optimisticUpdate } from "."
+import { globalStateContext } from "../context.svelte"
+
+export class SettingsQuery {
+  lighting: ResourceReturn<Lighting>
+  sleep: ResourceReturn<SleepTimes>
+  options: ResourceReturn<KeyboardOptions>
+
+  #keyboard = keyboardContext.get()
+  #profile = $derived(globalStateContext.get().profile)
+
+  constructor() {
+    this.lighting = resource(
+      () => ({ profile: this.#profile }),
+      () => this.#keyboard.getLighting(),
+    )
+    this.sleep = resource(
+      () => {},
+      () => this.#keyboard.getSleepTimes(),
+    )
+    this.options = resource(
+      () => {},
+      () => this.#keyboard.getKeyboardOptions(),
+    )
+  }
+
+  setLighting(lighting: Lighting) {
+    return optimisticUpdate({
+      resource: this.lighting,
+      optimisticFn: () => lighting,
+      updateFn: () => this.#keyboard.setLighting(lighting),
+    })
+  }
+
+  setSleep(times: SleepTimes) {
+    return optimisticUpdate({
+      resource: this.sleep,
+      optimisticFn: () => times,
+      updateFn: () => this.#keyboard.setSleepTimes(times),
+    })
+  }
+
+  setOptions(options: KeyboardOptions) {
+    return optimisticUpdate({
+      resource: this.options,
+      optimisticFn: () => options,
+      updateFn: () => this.#keyboard.setKeyboardOptions(options),
+    })
+  }
+}
+
+export const settingsQueryContext = new Context<SettingsQuery>(
+  "ajazz-settings-query",
+)

@@ -1,0 +1,40 @@
+<!--
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE. See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along with
+this program. If not, see <https://www.gnu.org/licenses/>.
+-->
+
+<script lang="ts">
+  import { displayTravel } from "$lib/distance"
+  import type { ComponentProps } from "svelte"
+  import CommitSlider from "./commit-slider.svelte"
+
+  /** Values are hundredths of a millimetre. */
+  let {
+    committed = $bindable(),
+    min = 10,
+    max = 340,
+    step = 2,
+    onCommit,
+    ...props
+  }: ComponentProps<typeof CommitSlider> = $props()
+</script>
+
+<CommitSlider
+  bind:committed
+  display={(v) => `${displayTravel(v)} mm`}
+  {min}
+  {max}
+  {step}
+  {onCommit}
+  {...props}
+/>

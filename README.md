@@ -67,8 +67,41 @@ accepts requests from the Electron app (`file://` origin) or non-browser
 clients, so websites cannot reach the keyboard through it. It forwards only
 the vendor report of the keyboard's input interface, never keystrokes.
 
+## ajazz-config: our own web app (WebHID)
+
+[`web/`](web/) is a native configurator for the AK680 MAX, built on
+[hmkconf](https://github.com/peppapighs/hmkconf) (GPL-3.0). It talks to the
+keyboard straight from Chrome, Chromium, Edge or Brave with WebHID (USB cable or
+2.4 GHz dongle), with no AJAZZ code at runtime and no network access.
+
+```sh
+./install-web.sh          # after ./install.sh, or: ./install-web.sh <AJAZZ installer>
+ajazz-config              # or "AJAZZ Config" in the app menu
+```
+
+It installs to `~/.local/share/ajazz-config`, serves it on
+`http://127.0.0.1:4791` (user service `ajazz-config`), and opens it as an app
+window. Try it without a keyboard at `/demo`.
+
+| tab | what it does |
+|---|---|
+| Profiles | switch the active profile (4); export / import a profile as JSON |
+| Remap | base layer per profile, Fn layer; keyboard, media, mouse keys |
+| Performance | per-key actuation, release point, Rapid Trigger with separate press/release sensitivity, bottom dead zone; comfort/sensitive/gaming/custom preset |
+| Calibration | live key travel; rest-position and full-travel calibration |
+| Lighting | 19 effects plus off, brightness, speed, direction, colour or rainbow |
+| Settings | Windows/macOS mode, anti-mistouch, RT stability, sleep timers, battery, factory reset |
+
+Not yet in the web app: DKS, mod-tap, toggle and snap keys; macros; per-key RGB
+pictures. Use the official UI for those for now: bindings it creates show up
+read-only.
+
+While the official UI is closed, the driver service doesn't touch the keyboard,
+so both can stay installed. Don't run both apps at the same time.
+
 ## Tests
 
 ```sh
 python3 -m unittest discover -s tests -v
+(cd web && npm test && npm run check)
 ```

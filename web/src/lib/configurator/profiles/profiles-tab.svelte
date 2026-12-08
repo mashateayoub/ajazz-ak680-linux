@@ -1,0 +1,196 @@
+<!--
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE. See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along with
+this program. If not, see <https://www.gnu.org/licenses/>.
+-->
+
+<script lang="ts">
+  import { DownloadIcon, UploadIcon } from "@lucide/svelte"
+  import { MATRIX_SIZE } from "$lib/ajazz/protocol"
+  import FixedScrollArea from "$lib/components/fixed-scroll-area.svelte"
+  import { Badge } from "$lib/components/ui/badge"
+  import { Button } from "$lib/components/ui/button"
+  import { keyboardContext, LAYER_BASE } from "$lib/keyboard"
+  import { cn, type WithoutChildren } from "$lib/utils"
+  import { toast } from "svelte-sonner"
+  import type { HTMLAttributes } from "svelte/elements"
+  import z from "zod"
+  import { keymapQueryContext } from "../queries/keymap-query.svelte"
+  import { profileQueryContext } from "../queries/profile-query.svelte"
+  import { settingsQueryContext } from "../queries/settings-query.svelte"
+  import { travelQueryContext } from "../queries/travel-query.svelte"
+
+  const {
+    class: className,
+    ...props
+  }: WithoutChildren<HTMLAttributes<HTMLDivElement>> = $props()
+
+  const keyboard = keyboardContext.get()
+  const { name, numProfiles } = keyboard.metadata
+
+  const profileQuery = profileQueryContext.get()
+  const keymapQuery = keymapQueryContext.get()
+  const travelQuery = travelQueryContext.get()
+  const settingsQuery = settingsQueryContext.get()
+  const { current: activeProfile } = $derived(profileQuery.profile)
+  let busy = $state(false)
+
+  const u8 = z.int().min(0).max(255)
+  const u16 = z.int().min(0).max(0xffff)
+  const profileFileSchema = z.object({
+    format: z.literal("ajazz-config-profile"),
+    version: z.literal(1),
+    keyboard: z.string(),
+    keymap: z.array(z.int().min(0).max(0xffffffff)).length(MATRIX_SIZE),
+    travel: z
+      .array(
+        z.object({
+          actuation: u16,
+          release: u16,
+          rtPress: u16,
+          rtRelease: u16,
+          deadZone: u16,
+          mode: u8,
+        }),
+      )
+      .length(MATRIX_SIZE),
+    lighting: z.object({
+      mode: u8,
+      brightness: u8,
+      speed: u8,
+      option: u8,
+      rainbow: z.boolean(),
+      rgb: z.tuple([u8, u8, u8]),
+    }),
+  })
+
+  async function exportActive() {
+    busy = true
+    try {
+      const [keymap, travel, lighting] = [
+        await keyboard.getKeymap({ profile: activeProfile ?? 0 }),
+        await keyboard.getTravel(),
+        await keyboard.getLighting(),
+      ]
+      const data: z.infer<typeof profileFileSchema> = {
+        format: "ajazz-config-profile",
+        version: 1,
+        keyboard: name,
+        keymap: keymap[LAYER_BASE],
+        travel,
+        lighting,
+      }
+      const a = document.createElement("a")
+      a.href = URL.createObjectURL(
+        new Blob([JSON.stringify(data, null, 1)], { type: "application/json" }),
+      )
+      a.download = `${name}-profile-${(activeProfile ?? 0) + 1}.json`
+      a.click()
+      URL.revokeObjectURL(a.href)
+    } catch (err) {
+      toast.error(`Export failed: ${err}`)
+    } finally {
+      busy = false
+    }
+  }
+
+  function importActive() {
+    const input = document.createElement("input")
+    input.type = "file"
+    input.accept = "application/json,.json"
+    input.onchange = async () => {
+      const file = input.files?.[0]
+      if (!file) return
+      busy = true
+      try {
+        const data = profileFileSchema.parse(JSON.parse(await file.text()))
+        const current = await keyboard.getKeymap({
+          profile: activeProfile ?? 0,
+        })
+        await keymapQuery.setMany(
+          data.keymap
+            .map((keycode, key) => ({ layer: LAYER_BASE, key, keycode }))
+            .filter(({ key, keycode }) => current[LAYER_BASE][key] !== keycode),
+        )
+        await keyboard.restoreTravel(data.travel)
+        await settingsQuery.setLighting(data.lighting)
+        travelQuery.travel.refetch()
+        toast.success(`Imported into profile ${(activeProfile ?? 0) + 1}.`)
+      } catch (err) {
+        toast.error(
+          err instanceof z.ZodError || err instanceof SyntaxError
+            ? "This file is not a profile exported by this app."
+            : `Import failed: ${err}`,
+        )
+      } finally {
+        busy = false
+      }
+    }
+    input.click()
+  }
+</script>
+
+<div
+  class={cn("mx-auto flex size-full max-w-3xl flex-col", className)}
+  {...props}
+>
+  <FixedScrollArea class="flex flex-col gap-4 p-4">
+    <div class="grid shrink-0">
+      <span class="font-semibold">Profiles</span>
+      <span class="text-sm text-muted-foreground">
+        The keyboard stores {numProfiles} profiles, each with its own keymap, key
+        travel and lighting. Only the active profile can be edited.
+      </span>
+    </div>
+    <div class="grid grid-cols-2 gap-4">
+      {#each { length: numProfiles }, profile (profile)}
+        <div
+          class="flex items-center gap-4 rounded-lg border bg-card p-4 text-card-foreground shadow-sm"
+        >
+          <div class="grid flex-1 truncate font-semibold">
+            Profile {profile + 1}
+          </div>
+          {#if profile === activeProfile}
+            <Badge>Active</Badge>
+          {:else}
+            <Button
+              disabled={busy || activeProfile === undefined}
+              onclick={() => profileQuery.activate(profile)}
+              size="sm"
+              variant="outline"
+            >
+              Activate
+            </Button>
+          {/if}
+        </div>
+      {/each}
+    </div>
+    <div class="flex items-center gap-2">
+      <Button
+        disabled={busy}
+        onclick={exportActive}
+        size="sm"
+        variant="outline"
+      >
+        <DownloadIcon /> Export Active Profile
+      </Button>
+      <Button
+        disabled={busy}
+        onclick={importActive}
+        size="sm"
+        variant="outline"
+      >
+        <UploadIcon /> Import into Active Profile
+      </Button>
+    </div>
+  </FixedScrollArea>
+</div>

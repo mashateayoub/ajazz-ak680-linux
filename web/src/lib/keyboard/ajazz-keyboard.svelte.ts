@@ -1,0 +1,245 @@
+/*
+ * This program is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free Software
+ * Foundation, either version 3 of the License, or (at your option) any later
+ * version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE. See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along with
+ * this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+import { AjazzDevice, type KeyTravel } from "$lib/ajazz/device"
+import { DongleLink, SerialLink, WebHidPort, WiredLink } from "$lib/ajazz/link"
+import type * as P from "$lib/ajazz/protocol"
+import { LAYER_FN, type Keyboard } from "."
+import {
+  knownKeyboards,
+  metadataForDeviceId,
+  type KeyboardMetadata,
+} from "./metadata"
+
+const VENDOR_ID = 0x3151
+/** Vendor feature collection carrying the configuration protocol. */
+const USAGE_PAGE = 0xffff
+const USAGE = 0x02
+
+const isConfigInterface = (d: HIDDevice) =>
+  d.vendorId === VENDOR_ID &&
+  d.collections.some((c) => c.usagePage === USAGE_PAGE && c.usage === USAGE)
+
+const productIds = () => {
+  const dongle = new Set(knownKeyboards.map((k) => k.productIds.dongle))
+  const wired = new Set(knownKeyboards.flatMap((k) => k.productIds.wired))
+  return { dongle, wired }
+}
+
+export class AjazzKeyboard implements Keyboard {
+  readonly demo = false
+  readonly wireless: boolean
+
+  constructor(
+    readonly hid: HIDDevice,
+    readonly device: AjazzDevice,
+    readonly id: string,
+    readonly metadata: KeyboardMetadata,
+    readonly firmwareVersion: number,
+  ) {
+    this.wireless = device.link.wireless
+  }
+
+  async disconnect() {
+    if (this.hid.opened) await this.hid.close()
+  }
+
+  async forget() {
+    await this.disconnect()
+    await this.hid.forget()
+  }
+
+  factoryReset() {
+    return this.device.factoryReset()
+  }
+
+  getProfile() {
+    return this.device.profile()
+  }
+
+  setProfile(profile: number) {
+    return this.device.setProfile(profile)
+  }
+
+  async getBattery() {
+    return this.wireless ? this.device.battery() : null
+  }
+
+  async getKeymap({ profile }: { profile: number }) {
+    // one request per key: read only the keys that exist on this keyboard
+    const keys = this.metadata.layout.keymap.flat().map(({ key }) => key)
+    const base = await this.device.keymap(profile, 0, keys)
+    const options = await this.device.keyboardOptions()
+    const fn = await this.device.fnLayer(options.os, options.fnIndex, keys)
+    return [base, fn]
+  }
+
+  async setKey(p: {
+    profile: number
+    layer: number
+    key: number
+    keycode: P.Keycode
+  }) {
+    if (p.layer === LAYER_FN) {
+      // The Fn layer belongs to the OS mode the keyboard is in (KBOPTION);
+      // both commands name the OS the same way, each encodes its own byte.
+      const options = await this.device.keyboardOptions()
+      await this.device.setFnKey(options.os, options.fnIndex, p.key, p.keycode)
+    } else {
+      await this.device.setKey(p.profile, 0, p.key, p.keycode)
+    }
+  }
+
+  getTravel() {
+    return this.device.travel()
+  }
+
+  setTravel({
+    keys,
+    patch,
+  }: {
+    keys: number[]
+    patch: Partial<Omit<KeyTravel, "mode">>
+  }) {
+    return this.device.setTravel(keys, patch)
+  }
+
+  setRapidTrigger({ keys, enabled }: { keys: number[]; enabled: boolean }) {
+    return this.device.setRapidTrigger(keys, enabled)
+  }
+
+  restoreTravel(travel: KeyTravel[]) {
+    return this.device.restoreTravel(travel)
+  }
+
+  getMagnetismMode() {
+    return this.device.magnetismMode()
+  }
+
+  setMagnetismMode(mode: P.MagnetismMode) {
+    return this.device.setMagnetismMode(mode)
+  }
+
+  liveTravel() {
+    return this.device.liveTravel()
+  }
+
+  calibrateRest(on: boolean) {
+    return this.device.calibrateRest(on)
+  }
+
+  calibrateTravel(on: boolean) {
+    return this.device.calibrateTravel(on)
+  }
+
+  getLighting() {
+    return this.device.lighting()
+  }
+
+  setLighting(lighting: P.Lighting) {
+    return this.device.setLighting(lighting)
+  }
+
+  getSleepTimes() {
+    return this.device.sleepTimes()
+  }
+
+  setSleepTimes(times: P.SleepTimes) {
+    return this.device.setSleepTimes(times)
+  }
+
+  getKeyboardOptions() {
+    return this.device.keyboardOptions()
+  }
+
+  setKeyboardOptions(options: P.KeyboardOptions) {
+    return this.device.setKeyboardOptions(options)
+  }
+}
+
+/** Pick the configuration interface: prefer the USB cable over the dongle. */
+function pick(devices: HIDDevice[]) {
+  const { dongle, wired } = productIds()
+  const usable = devices.filter(isConfigInterface)
+  return (
+    usable.find((d) => wired.has(d.productId)) ??
+    usable.find((d) => dongle.has(d.productId))
+  )
+}
+
+export async function connect(
+  onDisconnect: (k: Keyboard) => void,
+): Promise<Keyboard | null> {
+  if (!("hid" in navigator)) {
+    throw new Error(
+      "This browser has no WebHID. Use Chrome, Chromium, Edge or Brave.",
+    )
+  }
+  if (knownKeyboards.length === 0) {
+    throw new Error(
+      "No keyboard description was built in (run tools/extract_layout.py).",
+    )
+  }
+  let hid = pick(await navigator.hid.getDevices())
+  if (!hid) {
+    const { dongle, wired } = productIds()
+    const granted = await navigator.hid.requestDevice({
+      filters: [...dongle, ...wired].map((productId) => ({
+        vendorId: VENDOR_ID,
+        productId,
+        usagePage: USAGE_PAGE,
+        usage: USAGE,
+      })),
+    })
+    hid = pick(granted)
+  }
+  if (!hid) return null
+  if (!hid.opened) await hid.open()
+
+  const port = new WebHidPort(hid)
+  const isDongle = productIds().dongle.has(hid.productId)
+  const link = new SerialLink(
+    isDongle ? new DongleLink(port) : new WiredLink(port),
+  )
+  const device = new AjazzDevice(link)
+
+  try {
+    const deviceId = await device.deviceId()
+    const metadata = metadataForDeviceId(deviceId)
+    if (!metadata) {
+      throw new Error(
+        `Unsupported keyboard (firmware id ${deviceId}). Only the AK680 MAX is supported.`,
+      )
+    }
+    const firmwareVersion = await device.firmwareVersion()
+    const keyboard = new AjazzKeyboard(
+      hid,
+      device,
+      `ajazz-${deviceId}`,
+      metadata,
+      firmwareVersion,
+    )
+    const onHidDisconnect = (e: HIDConnectionEvent) => {
+      if (e.device !== hid) return
+      navigator.hid.removeEventListener("disconnect", onHidDisconnect)
+      onDisconnect(keyboard)
+    }
+    navigator.hid.addEventListener("disconnect", onHidDisconnect)
+    return keyboard
+  } catch (err) {
+    await hid.close().catch(() => {})
+    throw err
+  }
+}

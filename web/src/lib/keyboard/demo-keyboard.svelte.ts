@@ -1,0 +1,177 @@
+/*
+ * This program is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free Software
+ * Foundation, either version 3 of the License, or (at your option) any later
+ * version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE. See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along with
+ * this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+import type { KeyTravel } from "$lib/ajazz/device"
+import * as P from "$lib/ajazz/protocol"
+import { LAYER_FN, type Keyboard } from "."
+import { knownKeyboards, type KeyboardMetadata } from "./metadata"
+
+const defaultTravel = (): KeyTravel => ({
+  actuation: 200,
+  release: 200,
+  rtPress: 50,
+  rtRelease: 50,
+  deadZone: 30,
+  mode: P.KeyMode.NORMAL,
+})
+
+/** In-memory AK680 MAX, for trying the app without a keyboard. */
+export class DemoKeyboard implements Keyboard {
+  readonly id = "ajazz-demo"
+  readonly demo = true
+  readonly wireless = true
+  readonly firmwareVersion = 0
+  readonly metadata: KeyboardMetadata
+
+  #profile = 0
+  #keymaps: P.Keycode[][]
+  #fn: P.Keycode[] = new Array(P.MATRIX_SIZE).fill(P.KC_NONE)
+  #travel: KeyTravel[][]
+  #mode: P.MagnetismMode = {
+    preset: "custom",
+    keyboardDisabled: false,
+    gamepadEnabled: false,
+  }
+  #lighting: P.Lighting = {
+    mode: 1,
+    brightness: 3,
+    speed: 2,
+    option: 0,
+    rainbow: true,
+    rgb: [255, 0, 0],
+  }
+  #sleep: P.SleepTimes = {
+    bluetooth: 120,
+    wireless: 120,
+    bluetoothDeep: 1680,
+    wirelessDeep: 1680,
+  }
+  #options: P.KeyboardOptions = {
+    os: "win",
+    fnIndex: 0,
+    antiTouch: false,
+    rtStability: 0,
+  }
+
+  constructor(metadata = knownKeyboards[0]) {
+    if (!metadata) throw new Error("No keyboard description was built in.")
+    this.metadata = metadata
+    this.#keymaps = [...Array(P.NUM_PROFILES)].map(() => [
+      ...metadata.defaultMatrix,
+    ])
+    this.#travel = [...Array(P.NUM_PROFILES)].map(() =>
+      [...Array(P.MATRIX_SIZE)].map(defaultTravel),
+    )
+  }
+
+  async disconnect() {}
+  async forget() {}
+
+  async factoryReset() {
+    this.#keymaps = this.#keymaps.map(() => [...this.metadata.defaultMatrix])
+    this.#travel = this.#travel.map(() =>
+      [...Array(P.MATRIX_SIZE)].map(defaultTravel),
+    )
+  }
+
+  async getProfile() {
+    return this.#profile
+  }
+  async setProfile(profile: number) {
+    this.#profile = profile
+  }
+  async getBattery() {
+    return { level: 80, state: "discharging" as const }
+  }
+
+  async getKeymap({ profile }: { profile: number }) {
+    return [[...this.#keymaps[profile]], [...this.#fn]]
+  }
+  async setKey(p: {
+    profile: number
+    layer: number
+    key: number
+    keycode: P.Keycode
+  }) {
+    if (p.layer === LAYER_FN) this.#fn[p.key] = p.keycode
+    else this.#keymaps[p.profile][p.key] = p.keycode
+  }
+
+  async getTravel() {
+    return this.#travel[this.#profile].map((t) => ({ ...t }))
+  }
+  async setTravel({
+    keys,
+    patch,
+  }: {
+    keys: number[]
+    patch: Partial<Omit<KeyTravel, "mode">>
+  }) {
+    for (const k of keys) Object.assign(this.#travel[this.#profile][k], patch)
+  }
+  async setRapidTrigger({
+    keys,
+    enabled,
+  }: {
+    keys: number[]
+    enabled: boolean
+  }) {
+    for (const k of keys) {
+      const t = this.#travel[this.#profile][k]
+      t.mode = enabled
+        ? t.mode | P.RAPID_TRIGGER
+        : t.mode & ~P.RAPID_TRIGGER & 0xff
+    }
+  }
+  async restoreTravel(travel: KeyTravel[]) {
+    this.#travel[this.#profile] = travel.map((t) => ({ ...t }))
+  }
+  async getMagnetismMode() {
+    return { ...this.#mode }
+  }
+  async setMagnetismMode(mode: P.MagnetismMode) {
+    this.#mode = { ...mode }
+  }
+  async liveTravel() {
+    const t = performance.now() / 400
+    return [...Array(P.MATRIX_SIZE)].map((_, i) =>
+      Math.max(0, Math.round(175 + 175 * Math.sin(t + i / 3))),
+    )
+  }
+  async calibrateRest() {}
+  async calibrateTravel() {}
+
+  async getLighting() {
+    return {
+      ...this.#lighting,
+      rgb: [...this.#lighting.rgb] as P.Lighting["rgb"],
+    }
+  }
+  async setLighting(lighting: P.Lighting) {
+    this.#lighting = { ...lighting }
+  }
+  async getSleepTimes() {
+    return { ...this.#sleep }
+  }
+  async setSleepTimes(times: P.SleepTimes) {
+    this.#sleep = { ...times }
+  }
+  async getKeyboardOptions() {
+    return { ...this.#options }
+  }
+  async setKeyboardOptions(options: P.KeyboardOptions) {
+    this.#options = { ...options }
+  }
+}

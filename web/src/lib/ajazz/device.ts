@@ -1,0 +1,291 @@
+/*
+ * This program is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free Software
+ * Foundation, either version 3 of the License, or (at your option) any later
+ * version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE. See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along with
+ * this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+import type { Link, SerialLink } from "./link"
+import * as P from "./protocol"
+
+/** Per-key magnetic switch settings, travel values in 0.01 mm. */
+export type KeyTravel = {
+  actuation: number
+  release: number
+  rtPress: number
+  rtRelease: number
+  deadZone: number
+  /** raw key-mode byte: KeyMode | RAPID_TRIGGER */
+  mode: number
+}
+
+export const TRAVEL_SUBS = {
+  actuation: P.Sub.ACTUATION,
+  release: P.Sub.RELEASE,
+  rtPress: P.Sub.RT_PRESS,
+  rtRelease: P.Sub.RT_RELEASE,
+  deadZone: P.Sub.DEAD_ZONE,
+  mode: P.Sub.KEY_MODE,
+} as const satisfies Record<keyof KeyTravel, number>
+
+/**
+ * High-level AK680 MAX API. All reads/writes go through one serial link, so
+ * the UI may call methods concurrently.
+ */
+export class AjazzDevice {
+  constructor(readonly link: SerialLink) {}
+
+  private q(p: P.Packet, link: Link = this.link) {
+    return link.query(p.msg, p.checksum, p.delay)
+  }
+
+  private w(p: P.Packet, link: Link = this.link) {
+    return link.write(p.msg, p.checksum, p.delay)
+  }
+
+  async deviceId() {
+    return this.link.batch(async (l) => {
+      await this.w(P.prepare(), l)
+      return P.decodeDeviceId(await this.q(P.getDeviceId(), l))
+    })
+  }
+
+  async firmwareVersion() {
+    return P.decodeFirmwareVersion(await this.q(P.getFirmwareVersion()))
+  }
+
+  async battery() {
+    return P.decodeBattery(await this.q(P.getBattery()))
+  }
+
+  async profile() {
+    return P.decodeProfile(await this.q(P.getProfile()))
+  }
+
+  async setProfile(profile: number) {
+    if (!(profile >= 0 && profile < P.NUM_PROFILES))
+      throw new RangeError("profile")
+    await this.w(P.setProfile(profile))
+  }
+
+  async factoryReset() {
+    await this.w(P.factoryReset())
+  }
+
+  // ---- keymap -------------------------------------------------------------------
+
+  /** Read `indices` (default: every matrix slot) of a keymap slot, one key per request. */
+  async keymap(
+    profile: number,
+    subLayer = 0,
+    indices: number[] = [...Array(P.MATRIX_SIZE).keys()],
+  ): Promise<P.Keycode[]> {
+    const slot = P.keymapSlot(profile, subLayer)
+    return this.link.batch(async (l) => {
+      const out = new Array<P.Keycode>(P.MATRIX_SIZE).fill(P.KC_NONE)
+      for (const i of indices)
+        out[i] = P.decodeKeyReply(await this.q(P.getKeymapKey(slot, i), l))
+      return out
+    })
+  }
+
+  async setKey(
+    profile: number,
+    subLayer: number,
+    index: number,
+    keycode: P.Keycode,
+  ) {
+    await this.w(P.setKey(profile, subLayer, index, keycode))
+  }
+
+  async fnLayer(
+    os: P.FnOs,
+    fnIndex: number,
+    indices: number[] = [...Array(P.MATRIX_SIZE).keys()],
+  ): Promise<P.Keycode[]> {
+    return this.link.batch(async (l) => {
+      const out = new Array<P.Keycode>(P.MATRIX_SIZE).fill(P.KC_NONE)
+      for (const i of indices)
+        out[i] = P.decodeKeyReply(await this.q(P.getFnKey(os, fnIndex, i), l))
+      return out
+    })
+  }
+
+  async setFnKey(
+    os: P.FnOs,
+    fnIndex: number,
+    index: number,
+    keycode: P.Keycode,
+  ) {
+    await this.w(P.setFnKey(os, fnIndex, index, keycode))
+  }
+
+  // ---- magnetism --------------------------------------------------------------------
+
+  private async readArray(sub: number, l: Link) {
+    const { readPages } = P.arrayGeometry(sub)
+    const pages: Uint8Array[] = []
+    for (let p = 0; p < readPages; p++)
+      pages.push(await this.q(P.getArrayPage(sub, p), l))
+    return P.decodeArray(sub, pages)
+  }
+
+  async array(sub: number): Promise<number[]> {
+    return this.link.batch((l) => this.readArray(sub, l))
+  }
+
+  /** Write a full 128-value array, sending only the pages that hold `changed`. */
+  async setArray(sub: number, values: number[], changed?: number[]) {
+    const pages = changed ? P.pagesFor(sub, changed) : undefined
+    const packets = P.setArrayPages(sub, values, pages)
+    await this.link.batch(async (l) => {
+      for (const p of packets) await this.w(p, l)
+    })
+  }
+
+  /**
+   * Set `value` for the keys in `indices`: read the array fresh, change those
+   * keys, write back only the pages that differ (one uninterrupted batch, so
+   * every other key keeps its current setting).
+   */
+  async patchArray(
+    sub: number,
+    indices: number[],
+    value: number | ((current: number) => number),
+  ) {
+    const f = typeof value === "function" ? value : () => value
+    await this.link.batch(async (l) => {
+      const current = await this.readArray(sub, l)
+      const next = current.map((v, i) => (indices.includes(i) ? f(v) : v))
+      const changed = indices.filter((i) => current[i] !== next[i])
+      if (changed.length === 0) return
+      for (const p of P.setArrayPages(sub, next, P.pagesFor(sub, changed)))
+        await this.w(p, l)
+    })
+  }
+
+  /** Read every per-key travel setting of the active profile. */
+  async travel(): Promise<KeyTravel[]> {
+    const cols = {} as Record<keyof KeyTravel, number[]>
+    for (const [k, sub] of Object.entries(TRAVEL_SUBS)) {
+      cols[k as keyof KeyTravel] = await this.array(sub)
+    }
+    return Array.from({ length: P.MATRIX_SIZE }, (_, i) => ({
+      actuation: cols.actuation[i],
+      release: cols.release[i],
+      rtPress: cols.rtPress[i],
+      rtRelease: cols.rtRelease[i],
+      deadZone: cols.deadZone[i],
+      mode: cols.mode[i],
+    }))
+  }
+
+  /** Apply `patch` to the keys in `indices`; other keys and settings are untouched. */
+  async setTravel(indices: number[], patch: Partial<KeyTravel>) {
+    for (const [k, v] of Object.entries(patch) as [keyof KeyTravel, number][]) {
+      if (v === undefined) continue
+      await this.patchArray(TRAVEL_SUBS[k], indices, v)
+    }
+  }
+
+  /**
+   * Make every key's travel settings equal `next` (e.g. an imported profile),
+   * writing only the arrays and pages that differ.
+   */
+  async restoreTravel(next: KeyTravel[]) {
+    if (next.length !== P.MATRIX_SIZE)
+      throw new RangeError("need one entry per matrix slot")
+    for (const [k, sub] of Object.entries(TRAVEL_SUBS) as [
+      keyof KeyTravel,
+      number,
+    ][]) {
+      await this.link.batch(async (l) => {
+        const current = await this.readArray(sub, l)
+        const values = next.map((t) => t[k])
+        const changed = values.flatMap((v, i) => (v !== current[i] ? [i] : []))
+        if (changed.length === 0) return
+        for (const p of P.setArrayPages(sub, values, P.pagesFor(sub, changed)))
+          await this.w(p, l)
+      })
+    }
+  }
+
+  /** Toggle Rapid Trigger (bit 7 of the key mode), keeping each key's mode. */
+  async setRapidTrigger(indices: number[], on: boolean) {
+    await this.patchArray(P.Sub.KEY_MODE, indices, (m) =>
+      on ? m | P.RAPID_TRIGGER : m & ~P.RAPID_TRIGGER & 0xff,
+    )
+  }
+
+  async keyParam(sub: number, index: number) {
+    return this.q(P.getKeyParam(sub, index))
+  }
+
+  async setKeyParam(sub: number, index: number, data: number[]) {
+    await this.w(P.setKeyParam(sub, index, data))
+  }
+
+  async magnetismMode() {
+    return P.decodeMagnetismMode(await this.q(P.getMagnetismMode()))
+  }
+
+  async setMagnetismMode(m: P.MagnetismMode) {
+    await this.w(P.setMagnetismMode(m))
+  }
+
+  /** Live key travel (0.01 mm) for every matrix slot. */
+  async liveTravel() {
+    return this.array(P.Sub.LIVE_TRAVEL)
+  }
+
+  async calibrateRest(on: boolean) {
+    await this.w(P.calibrateRest(on))
+  }
+
+  async calibrateTravel(on: boolean) {
+    await this.w(P.calibrateTravel(on))
+  }
+
+  // ---- lighting and settings --------------------------------------------------------
+
+  async lighting() {
+    return P.decodeLighting(await this.q(P.getLighting()))
+  }
+
+  async setLighting(l: P.Lighting) {
+    await this.w(P.setLighting(l))
+  }
+
+  async sleepTimes() {
+    return P.decodeSleepTimes(await this.q(P.getSleepTimes()))
+  }
+
+  async setSleepTimes(s: P.SleepTimes) {
+    await this.w(P.setSleepTimes(s))
+  }
+
+  async keyboardOptions() {
+    return P.decodeKeyboardOptions(await this.q(P.getKeyboardOptions()))
+  }
+
+  async setKeyboardOptions(o: P.KeyboardOptions) {
+    await this.w(P.setKeyboardOptions(o))
+  }
+
+  async macroBuffer(index: number) {
+    return this.link.batch(async (l) => {
+      const pages: Uint8Array[] = []
+      for (let p = 0; p < P.MACRO_READ_PAGES; p++)
+        pages.push(await this.q(P.getMacroPage(index, p), l))
+      return P.concat(pages)
+    })
+  }
+}
