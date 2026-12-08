@@ -15,7 +15,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 <script lang="ts">
   import { DownloadIcon, UploadIcon } from "@lucide/svelte"
-  import { MATRIX_SIZE } from "$lib/ajazz/protocol"
+  import { MATRIX_SIZE, RAPID_TRIGGER } from "$lib/ajazz/protocol"
   import FixedScrollArea from "$lib/components/fixed-scroll-area.svelte"
   import { Badge } from "$lib/components/ui/badge"
   import { Button } from "$lib/components/ui/button"
@@ -111,28 +111,54 @@ this program. If not, see <https://www.gnu.org/licenses/>.
       const file = input.files?.[0]
       if (!file) return
       busy = true
+      const profile = activeProfile ?? 0
+      let wrote = false
       try {
         const data = profileFileSchema.parse(JSON.parse(await file.text()))
-        const current = await keyboard.getKeymap({
-          profile: activeProfile ?? 0,
-        })
-        await keymapQuery.setMany(
-          data.keymap
-            .map((keycode, key) => ({ layer: LAYER_BASE, key, keycode }))
-            .filter(({ key, keycode }) => current[LAYER_BASE][key] !== keycode),
-        )
-        await keyboard.restoreTravel(data.travel)
-        await settingsQuery.setLighting(data.lighting)
-        travelQuery.travel.refetch()
-        toast.success(`Imported into profile ${(activeProfile ?? 0) + 1}.`)
+        // everything goes to the profile that was active when import started
+        const ensureProfile = async () => {
+          if ((await keyboard.getProfile()) !== profile) {
+            throw new Error("the keyboard switched profile")
+          }
+        }
+        await ensureProfile()
+        const current = await keyboard.getKeymap({ profile })
+        for (const [key, keycode] of data.keymap.entries()) {
+          if (current[LAYER_BASE][key] === keycode) continue
+          await keyboard.setKey({ profile, layer: LAYER_BASE, key, keycode })
+          wrote = true
+        }
+        // Advanced modes (DKS, mod-tap, toggle, snap) depend on settings the
+        // file doesn't carry: keep the destination's mode, take only the
+        // Rapid Trigger bit from the file.
+        const currentTravel = await keyboard.getTravel()
+        const travel = data.travel.map((t, i) => ({
+          ...t,
+          mode:
+            (currentTravel[i].mode & ~RAPID_TRIGGER) | (t.mode & RAPID_TRIGGER),
+        }))
+        await ensureProfile()
+        await keyboard.restoreTravel(travel)
+        wrote = true
+        await ensureProfile()
+        await keyboard.setLighting(data.lighting)
+        toast.success(`Imported into profile ${profile + 1}.`)
       } catch (err) {
-        toast.error(
-          err instanceof z.ZodError || err instanceof SyntaxError
-            ? "This file is not a profile exported by this app."
-            : `Import failed: ${err}`,
-        )
+        if (err instanceof z.ZodError || err instanceof SyntaxError) {
+          toast.error("This file is not a profile exported by this app.")
+        } else {
+          toast.error(
+            `Import stopped: ${err}.` +
+              (wrote
+                ? " Some settings were already written to the keyboard."
+                : ""),
+          )
+        }
       } finally {
         busy = false
+        keymapQuery.keymap.refetch()
+        travelQuery.travel.refetch()
+        settingsQuery.lighting.refetch()
       }
     }
     input.click()

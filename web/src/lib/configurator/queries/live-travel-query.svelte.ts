@@ -25,20 +25,34 @@ export class LiveTravelQuery {
   error: string | null = $state(null)
 
   #keyboard = keyboardContext.get()
+  #timer: ReturnType<typeof setTimeout> | undefined
+  #disposed = false
+
+  #later(ms: number) {
+    clearTimeout(this.#timer)
+    if (this.#disposed) return
+    this.#timer = setTimeout(() => this.travel.refetch(), ms)
+  }
+
+  dispose() {
+    this.#disposed = true
+    this.enabled = false
+    clearTimeout(this.#timer)
+  }
 
   constructor() {
     this.travel = resource(
       () => this.enabled,
       async (enabled) => {
-        if (!enabled) return this.travel.current
+        if (!enabled || this.#disposed) return this.travel.current
         try {
           const ret = await this.#keyboard.liveTravel()
           this.error = null
-          setTimeout(() => this.travel.refetch(), LIVE_TRAVEL_INTERVAL)
+          this.#later(LIVE_TRAVEL_INTERVAL)
           return ret
         } catch (err) {
           this.error = String(err)
-          setTimeout(() => this.travel.refetch(), 1000)
+          this.#later(1000)
           return this.travel.current
         }
       },

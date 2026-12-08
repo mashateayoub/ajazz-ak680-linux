@@ -56,6 +56,11 @@ export interface Link {
     checksum?: Checksum,
     delay?: number,
   ): Promise<void>
+  /**
+   * Send a command to the receiving device itself, never relayed to the
+   * keyboard (the dongle's own commands such as [0xFE, 0x40]); no reply.
+   */
+  control(msg: ArrayLike<number>, checksum?: Checksum): Promise<void>
   /** Send a command and return the keyboard's 64-byte reply. */
   query(
     msg: ArrayLike<number>,
@@ -71,6 +76,11 @@ export class WiredLink implements Link {
     private port: FeaturePort,
     private wait: Sleep = sleep,
   ) {}
+
+  async control(msg: ArrayLike<number>, checksum: Checksum = Checksum.NONE) {
+    await this.port.send(frame(msg, checksum))
+    await this.wait(10)
+  }
 
   async write(
     msg: ArrayLike<number>,
@@ -198,6 +208,12 @@ export class DongleLink implements Link {
     }
   }
 
+  /** Command for the dongle itself (not routed), then 10 ms (vendor FUN_0056ab90). */
+  async control(msg: ArrayLike<number>, checksum: Checksum = Checksum.NONE) {
+    await this.port.send(frame(msg, checksum))
+    await this.wait(10)
+  }
+
   private async send(
     msg: ArrayLike<number>,
     checksum: Checksum,
@@ -254,6 +270,10 @@ export class SerialLink implements Link {
 
   write(msg: ArrayLike<number>, checksum?: Checksum, delay?: number) {
     return this.run(() => this.inner.write(msg, checksum, delay))
+  }
+
+  control(msg: ArrayLike<number>, checksum?: Checksum) {
+    return this.run(() => this.inner.control(msg, checksum))
   }
 
   query(msg: ArrayLike<number>, checksum?: Checksum, delay?: number) {

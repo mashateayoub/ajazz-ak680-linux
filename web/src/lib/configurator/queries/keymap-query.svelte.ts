@@ -35,6 +35,7 @@ export class KeymapQuery {
 
   async set(params: { layer: number; key: number; keycode: Keycode }) {
     const { layer, key, keycode } = params
+    const profile = this.#profile
     await optimisticUpdate({
       resource: this.keymap,
       optimisticFn: (current) => {
@@ -42,14 +43,17 @@ export class KeymapQuery {
         ret[layer][key] = keycode
         return ret
       },
-      updateFn: () =>
-        this.#keyboard.setKey({ ...params, profile: this.#profile }),
+      updateFn: () => this.#keyboard.setKey({ ...params, profile }),
     })
   }
 
-  /** Several keys, one re-read at the end. */
+  /**
+   * Several keys, one re-read at the end. All writes go to the profile shown
+   * when the call started; it stops if the keyboard switches profile meanwhile.
+   */
   async setMany(changes: { layer: number; key: number; keycode: Keycode }[]) {
     if (changes.length === 0) return
+    const profile = this.#profile
     await optimisticUpdate({
       resource: this.keymap,
       optimisticFn: (current) => {
@@ -58,8 +62,15 @@ export class KeymapQuery {
         return ret
       },
       updateFn: async () => {
-        for (const c of changes)
-          await this.#keyboard.setKey({ ...c, profile: this.#profile })
+        if ((await this.#keyboard.getProfile()) !== profile) {
+          throw new Error("The keyboard switched profile; nothing was written.")
+        }
+        for (const c of changes) {
+          if (this.#profile !== profile) {
+            throw new Error("Profile changed during the update; stopped.")
+          }
+          await this.#keyboard.setKey({ ...c, profile })
+        }
       },
     })
   }

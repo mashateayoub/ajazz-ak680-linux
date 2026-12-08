@@ -35,6 +35,26 @@ export class ProfileQuery {
   #travelQuery = travelQueryContext.get()
   #settingsQuery = settingsQueryContext.get()
 
+  #timers: ReturnType<typeof setTimeout>[] = []
+  #disposed = false
+
+  /** Re-run `fn` after `ms` unless the configurator is gone. */
+  #later(fn: () => void, ms: number) {
+    if (this.#disposed) return
+    const t = setTimeout(() => {
+      this.#timers = this.#timers.filter((x) => x !== t)
+      if (!this.#disposed) fn()
+    }, ms)
+    this.#timers.push(t)
+  }
+
+  /** Stop polling (configurator closed or keyboard disconnected). */
+  dispose() {
+    this.#disposed = true
+    for (const t of this.#timers) clearTimeout(t)
+    this.#timers = []
+  }
+
   constructor() {
     this.profile = resource(
       () => {},
@@ -46,7 +66,7 @@ export class ProfileQuery {
             this.#globalState.setProfile(ret)
           return ret
         } finally {
-          setTimeout(() => this.profile.refetch(), PROFILE_REFETCH_INTERVAL)
+          this.#later(() => this.profile.refetch(), PROFILE_REFETCH_INTERVAL)
         }
       },
     )
@@ -56,7 +76,7 @@ export class ProfileQuery {
         try {
           return await this.#keyboard.getBattery()
         } finally {
-          setTimeout(() => this.battery.refetch(), 60_000)
+          this.#later(() => this.battery.refetch(), 60_000)
         }
       },
     )

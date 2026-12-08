@@ -107,6 +107,19 @@ describe("DongleLink", () => {
     expect(dongle.log.filter((c) => c[0] === 0xf6).length).toBe(1)
   })
 
+  it("sends dongle control commands without routing to the keyboard", async () => {
+    const dongle = new FakeDongle()
+    const link = new DongleLink(dongle, noSleep)
+    await link.control([0xfe, 0x40])
+    expect(dongle.log).toEqual([[0xfe]])
+    const r = await link.query([0x8f])
+    expect(r.subarray(0, 3)).toEqual(Uint8Array.from([0x8f, 0x27, 0x09]))
+    // the setup command came before any routing
+    expect(dongle.log.findIndex((c) => c[0] === 0xfe)).toBeLessThan(
+      dongle.log.findIndex((c) => c[0] === 0xf6),
+    )
+  })
+
   it("raises NotOnlineError when the keyboard sleeps", async () => {
     const dongle = new FakeDongle()
     dongle.keyboardAsleep = true
@@ -153,6 +166,7 @@ describe("SerialLink", () => {
     const order: string[] = []
     const inner = {
       wireless: false,
+      control: async () => {},
       write: async () => {},
       query: async (msg: ArrayLike<number>) => {
         order.push(`start ${msg[0]}`)
@@ -170,6 +184,7 @@ describe("SerialLink", () => {
     let fail = true
     const link = new SerialLink({
       wireless: false,
+      control: async () => {},
       write: async () => {},
       query: async () => {
         if (fail) {

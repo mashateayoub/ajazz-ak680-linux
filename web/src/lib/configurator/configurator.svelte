@@ -16,9 +16,12 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 <script lang="ts">
   import { keyboardContext, type Keyboard } from "$lib/keyboard"
   import { Tabs } from "bits-ui"
+  import { onDestroy } from "svelte"
   import { setConfiguratorStateContext } from "./context.svelte"
   import ConfiguratorLayout from "./layout.svelte"
   import { setConfiguratorQueryContext } from "./queries"
+  import { liveTravelQueryContext } from "./queries/live-travel-query.svelte"
+  import { profileQueryContext } from "./queries/profile-query.svelte"
 
   const { keyboard }: { keyboard: Keyboard } = $props()
 
@@ -33,6 +36,14 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   keyboardContext.set(keyboard)
   setConfiguratorStateContext()
   setConfiguratorQueryContext()
+
+  // stop background polling when the keyboard disconnects / the page changes
+  const profileQuery = profileQueryContext.get()
+  const liveTravelQuery = liveTravelQueryContext.get()
+  onDestroy(() => {
+    profileQuery.dispose()
+    liveTravelQuery.dispose()
+  })
 </script>
 
 <ConfiguratorLayout>

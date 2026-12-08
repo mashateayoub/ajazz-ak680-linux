@@ -18,6 +18,7 @@ import { keyboardContext } from "$lib/keyboard"
 import { Context, resource, type ResourceReturn } from "runed"
 import { optimisticUpdate } from "."
 import { globalStateContext } from "../context.svelte"
+import { keymapQueryContext } from "./keymap-query.svelte"
 
 export class SettingsQuery {
   lighting: ResourceReturn<Lighting>
@@ -26,6 +27,7 @@ export class SettingsQuery {
 
   #keyboard = keyboardContext.get()
   #profile = $derived(globalStateContext.get().profile)
+  #keymapQuery = keymapQueryContext.get()
 
   constructor() {
     this.lighting = resource(
@@ -58,12 +60,14 @@ export class SettingsQuery {
     })
   }
 
-  setOptions(options: KeyboardOptions) {
-    return optimisticUpdate({
+  async setOptions(options: KeyboardOptions) {
+    await optimisticUpdate({
       resource: this.options,
       optimisticFn: () => options,
       updateFn: () => this.#keyboard.setKeyboardOptions(options),
     })
+    // the Fn layer shown in Remap depends on the OS mode / Fn index
+    this.#keymapQuery.keymap.refetch()
   }
 }
 

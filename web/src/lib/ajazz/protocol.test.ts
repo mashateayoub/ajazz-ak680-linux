@@ -152,6 +152,7 @@ function fakeKeyboard() {
   const writes: number[][] = []
   const link: Link = {
     wireless: false,
+    control: async () => {},
     async write(msg) {
       const m = Array.from(msg)
       writes.push(m)

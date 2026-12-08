@@ -19,6 +19,17 @@ say() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
 for c in python3 node npm; do command -v "$c" >/dev/null || die "missing $c"; done
+# Vite 8 needs Node ^20.19 or >=22.12
+node -e 'const [a,b]=process.versions.node.split(".").map(Number);
+  process.exit((a===20&&b>=19)||(a===22&&b>=12)||a>22?0:1)' ||
+    die "Node.js $(node --version) is too old: need 20.19+ or 22.12+ (e.g. via nvm)"
+
+# Quote a path for a systemd unit line (systemd.syntax) / a .desktop Exec key.
+sd_quote() { local v="${1//\\/\\\\}"; v="${v//\"/\\\"}"; v="${v//%/%%}"; printf '"%s"' "$v"; }
+desktop_quote() {
+    local v="${1//\\/\\\\}"; v="${v//\"/\\\"}"; v="${v//\`/\\\`}"; v="${v//\$/\\\$}"
+    v="\"$v\""; v="${v//\\/\\\\}"; printf '%s' "${v//%/%%}"
+}
 
 # 1. vendor UI bundle -> device description
 bundle=""
@@ -65,7 +76,7 @@ cat > "$CONF/systemd/user/$APP_NAME.service" <<EOF
 Description=ajazz-config web app (localhost only)
 
 [Service]
-ExecStart=/usr/bin/env python3 -I $PREFIX/serve.py --port $PORT $PREFIX/build
+ExecStart=/usr/bin/env python3 -I $(sd_quote "$PREFIX/serve.py") --port $PORT $(sd_quote "$PREFIX/build")
 Restart=on-failure
 
 [Install]
@@ -93,10 +104,20 @@ cat > "$DATA/applications/$APP_NAME.desktop" <<EOF
 Type=Application
 Name=AJAZZ Config
 Comment=Configure the AJAZZ AK680 MAX (web app)
-Exec=$HOME/.local/bin/$APP_NAME
+Exec=$(desktop_quote "$HOME/.local/bin/$APP_NAME")
 Icon=input-keyboard
 Categories=Settings;HardwareSettings;
 EOF
+
+# The browser needs read/write access to the keyboard's hidraw nodes.
+if ! grep -rqsi '3151' /etc/udev/rules.d /usr/lib/udev/rules.d /lib/udev/rules.d 2>/dev/null; then
+    say "installing udev rule for VID 0x3151 (needs sudo)"
+    sudo install -m 644 "$HERE/udev/70-ajazz-rongyuan.rules" /etc/udev/rules.d/
+    sudo udevadm control --reload-rules
+    sudo udevadm trigger --subsystem-match=hidraw
+else
+    say "udev access rule for VID 0x3151 already present"
+fi
 
 systemctl --user enable --now "$APP_NAME.service"
 say "done: run '$APP_NAME' or start 'AJAZZ Config' from the app menu"

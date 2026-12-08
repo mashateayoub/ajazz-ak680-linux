@@ -53,7 +53,10 @@ export class AjazzDevice {
 
   async deviceId() {
     return this.link.batch(async (l) => {
-      await this.w(P.prepare(), l)
+      // [0xFE, 0x40] goes to the dongle itself before the relayed id query
+      // (driver read_dongle_id / vendor 0x56d900); on a cable it is sent as is.
+      const prep = P.prepare()
+      await l.control(prep.msg, prep.checksum)
       return P.decodeDeviceId(await this.q(P.getDeviceId(), l))
     })
   }
