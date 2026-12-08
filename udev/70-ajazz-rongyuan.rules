@@ -1,0 +1,6 @@
+# Grant the logged-in user access to Rongyuan-based AJAZZ keyboards/dongles
+# (VID 0x3151, e.g. AK680 MAX 2.4 GHz dongle 3151:5026) via hidraw.
+# TAG+="uaccess" lets systemd-logind add an ACL for the active session user.
+KERNEL=="hidraw*", ATTRS{idVendor}=="3151", MODE="0660", TAG+="uaccess"
+# Bluetooth HID (no USB parent): match on the HID_ID in the uevent instead.
+KERNEL=="hidraw*", KERNELS=="0005:3151:*", MODE="0660", TAG+="uaccess"

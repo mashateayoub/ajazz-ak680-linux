@@ -1,0 +1,226 @@
+# AJAZZ / Rongyuan driver internals (recovered)
+
+Source analysed: `AJAZZ_AK680MAX(8+8K) 三模RGB磁轴__键盘驱动_V2.1.87.exe`
+(SHA-256 `2a3c7686dd565ae8747e37dfa13e43ed228dc1e93a9fecbca165963d6bb40871`).
+
+## Architecture
+
+```
+NSIS installer (electron-builder)
+└── $PLUGINSDIR/app-32.7z
+    ├── AJAZZ Driver.exe            Electron 22.3.15 (Chromium 108)
+    └── resources/app/
+        ├── main_dist/main.js       Electron main process (portable; sets --no-sandbox itself)
+        ├── dist/                   React UI ("Quantum Mechanical Kit", Rongyuan 容圆)
+        ├── company/company_AJAZZMOUSE/   branding
+        └── iot_driver.exe          Rust (tokio + tonic-web) HID relay, i686 PE
+```
+
+The UI holds the whole keyboard protocol (key maps, magnetic-switch travel,
+rapid trigger, RGB, macros …).  It talks gRPC-web (**text** mode, i.e.
+`application/grpc-web-text`, base64 frames) to `http://127.0.0.1:3814`,
+service `driver.DriverGrpc`.  `iot_driver.exe` only moves bytes between that
+API and HID.  So the Linux port is:
+
+* run the unmodified UI on Linux Electron 22.3.15, from `resources/app`
+  (so `app.isPackaged` is true — otherwise main.js loads `localhost:8080`
+  and opens DevTools);
+* replace `iot_driver.exe` with `driver/ajazz_iot_driver.py` (hidraw).
+
+On Linux the UI's OS detector (`navigator.userAgent`) returns `undefined`, so
+it never tries to launch or kill a driver itself (the Windows `tasklist` /
+`taskkill` path is wrapped in try/catch and the macOS `spawn` path is not
+taken).  The driver therefore runs as a systemd user service.
+
+## gRPC surface (`driver.proto`)
+
+Recovered from the google-protobuf generated code in the UI bundle; see
+[`driver/driver.proto`](../driver/driver.proto).
+
+| RPC | kind | request → response | Linux implementation |
+|---|---|---|---|
+| watchDevList | server stream | Empty → DeviceList | hidraw enumeration + hot-plug polling |
+| sendMsg / sendRawFeature | unary | SendMsg → ResSend | HID SET_FEATURE (65 B, report ID 0) |
+| readMsg / readRawFeature | unary | ReadMsg → ResRead | HID GET_FEATURE |
+| watchVender | server stream | Empty → VenderMsg | input reports of the vendor collection only |
+| insertDb / getItemFromDb / getAllKeysFromDb / getAllValuesFromDb / deleteItemFromDb | unary | | JSON key/value files (vendor used sled) |
+| watchSystemInfo | server stream | Empty → SystemInfo | /proc, statvfs, thermal zones |
+| muteMicrophone / toggleMicrophoneMute / getMicrophoneMute | unary | | `pactl` |
+| getVersion | unary | Empty → Version | `v187` |
+| setLightType | unary | SetLight → Empty | no-op (music/screen-sync lighting not ported) |
+| upgradeOTAGATT | server stream | OTAUpgrade → Progress | refused (no firmware flashing) |
+| changeWirelessLoopStatus | unary | WirelessLoopStatus → Empty | pauses dongle polling |
+| cleanDev | unary | ReadMsg → ResSend | closes the cached handle |
+| getWeather | unary | WeatherReq → WeatherRes | returns an error JSON |
+
+## HID framing
+
+* Vendor interface: usage page `0xFFFF`, usage `0x02`, USB interface 2,
+  one 64-byte feature report without report IDs.
+* The UI sends 64-byte commands; the driver prepends report ID `0x00`
+  (65 bytes total, `featureReportByteLength: 65` in the UI's device table).
+* hidapi wrappers in the binary: `0x8b0720` → `HidD_SetFeature`,
+  `0x8afc90` → `DeviceIoControl(IOCTL_HID_GET_FEATURE 0xB0192)`,
+  `0x8b07e0` → `WriteFile`, `0x8b05e0` → `ReadFile`.
+
+### Checksums (`CheckSumType`)
+
+Inlined three times in the binary (e.g. `0x4540af`–`0x45416f`):
+
+| type | rule (payload = bytes after the report ID) |
+|---|---|
+| `BIT7` (0) | `payload[7] = ~(payload[0] + … + payload[6]) & 0xFF` |
+| `BIT8` (1) | `payload[8] = ~(payload[0] + … + payload[7]) & 0xFF` |
+| `NONE` (2) | unchanged |
+
+When a device has no report-ID byte the same rule applies from offset 0
+(the binary checks a per-device flag at `[dev+0x26]`).
+
+## Device table
+
+`iot_driver.exe` embeds a TOML table (`support`, `boot`, `vender` sections,
+182 entries).  `tools/extract_device_table.py` copies it out of the user's own
+installer at install time.  The AK680 MAX family:
+
+| PID | role | interface | notes |
+|---|---|---|---|
+| `0x5026` | 2.4 GHz dongle | 2 | `dongle_common = true` |
+| `0x502D` / `0x502F` | wired (USB) | 2 | |
+| `0x5027` | Bluetooth | — | usage page `0xFF55`, usage `0x202` |
+
+The UI maps a device to its UI profile by **firmware device id**, not PID.
+AK680 MAX ids in the bundled table: 2336, 2343, 2371 (and others per
+revision).  For keyboards behind a shared dongle the driver reports
+`keyboardId = 0x80000000 | id` and the UI table stores `-(0x80000000 | id)`.
+
+## Wireless dongle (`dongle_common`)
+
+The 2.4 GHz dongle (`3151:5026`) can pair a keyboard and a mouse ("slots").
+Commands for the paired device are relayed; the dongle has its own commands.
+All dongle commands are 1–2 byte feature reports **without checksum**.
+
+| command | meaning | where found |
+|---|---|---|
+| `[0xF7]` | dongle status (reply below); vendor retries while the reply is all zeros | `.rdata 0x8e55d4`, poll fn `0x5766c0` |
+| `[0xF6, code]` | route following traffic to a slot: `code = 0x0D050A >> (8·slot)` → keyboard `0x0A`, mouse `0x05`, dongle `0x0D`; then sleep 10 ms; cached per device | `FUN_0056adb0` |
+| `[0xFC]` | copy the paired device's last reply into the feature buffer | `.rdata 0x8e4984`, `FUN_0056c520` |
+| `[0xFE, 0x40]` | sent (then 10 ms) before the id query | `FUN_0056ab90` |
+
+`0xF7` reply (decoder at `0x576961`):
+
+| byte | meaning |
+|---|---|
+| r[1] | keyboard-slot battery % |
+| r[2] | mouse-slot battery % |
+| r[3] | `0` → keyboard slot online |
+| r[4] | `0` → mouse slot online |
+| r[5] | `1` → idle / reply ready; drops to `0` while a relayed command is in flight |
+| r[6] | `1`/`3` → keyboard slot reported, `2` → mouse slot |
+
+Relayed transaction (vendor: `FUN_0056d160` → `FUN_0056bb30` → `FUN_0056c520`):
+
+1. poll `[0xF7]` until the target slot is online (15 × 100 ms, else `"dev is not online"`);
+2. `[0xF6, code]` if the routed slot changed, sleep 10 ms;
+3. send the UI's 64-byte command (with its checksum);
+4. poll `[0xF7]` until r[5] == 1 (vendor: 100 ms steps, 15 tries, `"f7 wait read timeout"`;
+   measured ≈7 ms, ≈140 ms when the keyboard wakes);
+5. `[0xFC]`, short sleep, GET_FEATURE → the keyboard's reply.
+
+Device id through the dongle (`0x56d900`): `[0xFE,0x40]`, route, `[0x8F]` (BIT7),
+fetch; `id = u32_le(reply[1..5])`, then the driver sets bit 31
+(`or byte [id+3], 0x80`) → `keyboardId = 0x80000000 | id`.
+
+Verified on hardware (AK680 MAX on dongle `3151:5026`):
+
+```
+F7  -> 01 37 64 00 01 01 01   keyboard slot online, battery 0x37 = 55 %
+8F  -> 8f 27 09 00 00 …       id 0x0927 = 2343 ("ry5088_sg9005_8k_1k_002", AK680 MAX)
+```
+
+Wired devices use the same `[0x8F]` query without relaying and without bit 31.
+
+The vendor's `[0xF7]` wireless loop is paused by `changeWirelessLoopStatus(lock=true)`
+while the UI runs long operations; the Linux driver honours that.
+
+### Not ported
+
+`setLightType` (music / screen-colour sync lighting: the driver streams
+`SET_AUDIO 0x0D` / `SET_WINDOS 0x0E` packets computed from audio and screen
+capture) and `upgradeOTAGATT` (BLE firmware update) are not implemented.
+
+## Vendor events (`watchVender`)
+
+The keyboard reports on-device changes (profile switch, Fn layer, lighting
+mode, magnetic travel adjust …) on the `0xFFFF/0x01` collection of USB
+interface 1 (report ID 5, 31 bytes).  Only that report ID is forwarded;
+keyboard (ID 1) and mouse (ID 6) reports on the same interface are dropped so
+keystrokes never leave the kernel.
+
+## Configuration protocol (AK680 MAX, "keyboard3123")
+
+What the UI sends through `sendMsg`, recovered for the web app
+(`web/src/lib/ajazz/protocol.ts`).  The UI picks a protocol class per firmware
+name; for `ry5088_sg9005_8k_1k_002` (id 2343) the effective chain is
+`Ywa > gya > Hia > xia > hUe > OM > tM > VT > OT > cT > WR > ER`
+(class definitions at byte offsets 13711915, 13464097, 13418546, 13350772,
+9399336, 7158283, 7136666, 7117828, 7090626, 7070262, 7053278, 7003556 of
+`main_cb7c89f1.js`); a method or constant is taken from the first class in
+that order that defines it.  All commands are 64-byte feature reports, BIT7
+checksum unless noted; byte 0 is the command, `SET` = n, `GET` = n | 0x80.
+
+| command | SET / GET | layout |
+|---|---|---|
+| reset | 1 / – | `[1]` factory reset |
+| profile | 4 / 132 | `[4, p]`, reply `r[1] = p` (0..3) |
+| lighting | 7 / 135 | `[7, mode, 4-speed, brightness 0..4, option<<4 \| 7 (colour) or 8 (rainbow), R, G, B]`, **BIT8**, 50 ms pre-delay; white is sent as `FA FF FA` |
+| options | 9 / 137 | `[9, os (0 win, 1 mac, 2 ios, 3 android), fnIndex, antiTouch, RTStab 0..4]` |
+| keymap | 10 / 138 | read one key `[138, slot, index]` → keycode at reply bytes 8..11 (reply echoes the header; verified on hardware); `slot = 4·profile + sub-layer`; write one key: `[10, profile, index, 0, 0, 1, sub-layer, chk, k0, k1, k2, k3]` |
+| macro | 11 / 139 | read `[139, n, page 0..3]`; write `[11, n, page, 56, last, 0, 0, chk]` + 56 bytes |
+| Fn layer | 16 / 144 | read one key `[144, os, fnIndex, index]` → keycode at bytes 8..11 (verified); write `[16, os (0 win, 1 mac, 2 android, 3 ios), fnIndex, index, …, k0..k3 at 8..11]` |
+| sleep | 17 / 145 | u16 LE seconds at bytes 8, 10, 12, 14: BT, 2.4 GHz, BT deep, 2.4 GHz deep (0 = never) |
+| live travel push | 27 | `[27, on]` |
+| calibration | 28, 30 | rest: `[28,1]`, 2 s, `[28,0]`; full travel: `[30,1]`, press every key, `[30,0]` |
+| magnetism preset | 29 / 157 | `[29, preset (comfort, sensitive, gaming, custom), keyboardDisable, gamepadEnable]` |
+| per-key arrays | 101 / 229 | see below |
+| battery | – / 130 | `r[1]` %, `r[2]` 1 charging 2 full |
+| version | – / 143 | the `[0x8F]` reply; `u16_le(r[7..8])` |
+
+Keycodes are 4 bytes `[type, b1, b2, b3]`: type 0 keyboard (`b2` = HID
+usage, modifiers as usages 0xE0..0xE7), 1 mouse (`b2` = 240 + button),
+3 consumer (`b2..b3` = usage, LE), 8 profile, 9 macro, 10 special
+(`[10,1,0,0]` = Fn), 13 lighting, 14 connection, 22 snap.  The default
+matrix (class field `defaultMatrix`) maps the 128 matrix slots to keys;
+`tools/extract_layout.py` turns it and the visual layout into the web app's
+device description.
+
+### Per-key magnetism arrays (`MAGNETISM_BY_ARR`)
+
+`[cmd, sub, arrayFlag, page | keyIndex, isLast, 0, 0, chk, data…]`
+(`hUe.setMultiMagnetismModes` / `getMultiMagnetismModes`).
+
+| sub | meaning | per key | form |
+|---|---|---|---|
+| 0 | actuation point | u16, 0.01 mm | array |
+| 1 | release point | u16, 0.01 mm | array |
+| 2 / 3 | Rapid Trigger press / release sensitivity | u16, 0.01 mm | array |
+| 4 | DKS start travel | u16 | one key per command |
+| 5 | MT hold time | u8 | one key per command |
+| 6 | bottom dead zone | u16, 0.01 mm | array |
+| 7 | key mode: 0 normal, 2 DKS, 3 MT, 4/5 TGL, 6 gamepad, 7 snap; bit 7 = Rapid Trigger | u8 | array |
+| 8 | DKS stage flags | 4 bytes | one key per command |
+| 9 | snap partner (matrix index) | u8 | one key per command |
+| 252 | switch type | u8 | array |
+| 254 / 255 | live travel / live value (read only) | u16 | array |
+
+Array reads: `[229, sub, 1, page]` returns 64 raw bytes (32 u16 or 64 u8
+values); u16 arrays take pages 0..3, u8 arrays pages 0..1.  Array writes:
+`[101, sub, 1, page, isLast, 0, 0, chk]` + 56 bytes (28 u16 or 56 u8), pages
+0..4 resp. 0..2.  The vendor UI rewrites whole pages and fills keys it has no
+setting for with defaults; the web app instead reads the array, changes the
+selected keys and writes back only the pages that changed.
+
+Verified read-only on the AK680 MAX over the dongle (2026-12-08): device id
+2343, firmware 0x0315, profile, battery, options, lighting (custom picture 1:
+`87 0d 04 04 00 00 c8 c8`), sleep times, magnetism preset, single-key keymap
+and Fn reads, and the per-key arrays (actuation 0.10 mm, RT 0.01 mm, snap mode
+`0x87` on W/A/S/D).  Array replies are raw data without a header.
