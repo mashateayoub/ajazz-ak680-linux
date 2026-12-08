@@ -40,6 +40,7 @@ export class TravelQuery {
 
   async setRapidTrigger(keys: number[], enabled: boolean) {
     if (keys.length === 0) return
+    const profile = this.#profile
     const bit = (m: number) =>
       enabled ? m | RAPID_TRIGGER : m & ~RAPID_TRIGGER & 0xff
     await optimisticUpdate({
@@ -48,25 +49,28 @@ export class TravelQuery {
         current.map((t, i) =>
           keys.includes(i) ? { ...t, mode: bit(t.mode) } : t,
         ),
-      updateFn: () => this.#keyboard.setRapidTrigger({ keys, enabled }),
+      updateFn: () =>
+        this.#keyboard.setRapidTrigger({ keys, enabled, profile }),
     })
   }
 
   async set(keys: number[], patch: Partial<Omit<KeyTravel, "mode">>) {
     if (keys.length === 0) return
+    const profile = this.#profile
     await optimisticUpdate({
       resource: this.travel,
       optimisticFn: (current) =>
         current.map((t, i) => (keys.includes(i) ? { ...t, ...patch } : t)),
-      updateFn: () => this.#keyboard.setTravel({ keys, patch }),
+      updateFn: () => this.#keyboard.setTravel({ keys, patch, profile }),
     })
   }
 
   async setMode(mode: MagnetismMode) {
+    const profile = this.#profile
     await optimisticUpdate({
       resource: this.mode,
       optimisticFn: () => mode,
-      updateFn: () => this.#keyboard.setMagnetismMode(mode),
+      updateFn: () => this.#keyboard.setMagnetismMode(mode, profile),
     })
     // presets change the per-key values on the keyboard
     this.travel.refetch()

@@ -160,7 +160,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
           await keyboard.restoreTravel(travel, profile)
           wrote = true
           await ensureProfile()
-          await keyboard.setLighting(data.lighting)
+          await keyboard.setLighting(data.lighting, profile)
         })
         toast.success(
           `Imported into profile ${profile + 1}.` +

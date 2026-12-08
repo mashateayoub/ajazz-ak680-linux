@@ -59,23 +59,33 @@ export type KeyboardAction = {
 
   /** Per-key travel settings of the active profile (0.01 mm units). */
   getTravel(): Promise<KeyTravel[]>
+  /*
+   * Travel, preset and lighting writes go to the keyboard's active profile.
+   * `profile` (the one shown in the app) is checked first, in the same
+   * transaction; the write fails without changing anything if it differs.
+   */
   /** Set travel values (not `mode`) for `keys`. */
   setTravel(params: {
     keys: number[]
     patch: Partial<Omit<KeyTravel, "mode">>
+    profile?: number
   }): Promise<void>
-  setRapidTrigger(params: { keys: number[]; enabled: boolean }): Promise<void>
+  setRapidTrigger(params: {
+    keys: number[]
+    enabled: boolean
+    profile?: number
+  }): Promise<void>
   /** Replace all per-key travel settings (profile import). */
   restoreTravel(travel: KeyTravel[], profile?: number): Promise<void>
   getMagnetismMode(): Promise<MagnetismMode>
-  setMagnetismMode(mode: MagnetismMode): Promise<void>
+  setMagnetismMode(mode: MagnetismMode, profile?: number): Promise<void>
   /** Live key travel (0.01 mm) per matrix slot. */
   liveTravel(): Promise<number[]>
   calibrateRest(on: boolean): Promise<void>
   calibrateTravel(on: boolean): Promise<void>
 
   getLighting(): Promise<Lighting>
-  setLighting(lighting: Lighting): Promise<void>
+  setLighting(lighting: Lighting, profile?: number): Promise<void>
   getSleepTimes(): Promise<SleepTimes>
   setSleepTimes(times: SleepTimes): Promise<void>
   getKeyboardOptions(): Promise<KeyboardOptions>

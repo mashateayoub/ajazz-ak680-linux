@@ -230,13 +230,15 @@ export class DongleLink implements Link {
     delay = 10,
   ) {
     await this.send(msg, checksum, delay)
-    // The vendor doesn't wait here; we additionally let the keyboard finish
-    // (reply-ready) so the next command cannot overtake this one inside the
-    // dongle. Not fatal: a write that never reports ready is still sent.
+    // Wait until the keyboard reports it has processed the command, so the
+    // next one can't overtake it inside the dongle and so a write that never
+    // reached the keyboard (it went to sleep, link lost) is reported.
     try {
       await this.waitReply()
-    } catch {
-      /* reply-ready never came; carry on like the vendor does */
+    } catch (err) {
+      throw new Error(
+        `Write not confirmed by the keyboard: ${err instanceof Error ? err.message : err}`,
+      )
     }
   }
 

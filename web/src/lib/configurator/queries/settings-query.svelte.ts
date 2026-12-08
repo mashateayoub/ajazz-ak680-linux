@@ -45,10 +45,11 @@ export class SettingsQuery {
   }
 
   setLighting(lighting: Lighting) {
+    const profile = this.#profile
     return optimisticUpdate({
       resource: this.lighting,
       optimisticFn: () => lighting,
-      updateFn: () => this.#keyboard.setLighting(lighting),
+      updateFn: () => this.#keyboard.setLighting(lighting, profile),
     })
   }
 

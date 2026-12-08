@@ -32,10 +32,14 @@ desktop_quote() {
 }
 
 # 1. vendor UI bundle -> device description
+# An installer given on the command line wins; otherwise use the official UI
+# installed by ./install.sh.
 bundle=""
-for f in "$DATA"/ajazz-driver/electron/resources/app/dist/static/js/main_*.js; do
-    [[ -f "$f" ]] && bundle="$f"
-done
+if [[ -z "${1:-}" ]]; then
+    for f in "$DATA"/ajazz-driver/electron/resources/app/dist/static/js/main_*.js; do
+        [[ -f "$f" ]] && bundle="$f"
+    done
+fi
 WORK=""
 cleanup() { [[ -n "$WORK" ]] && rm -rf "$WORK"; }
 trap cleanup EXIT

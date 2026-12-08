@@ -309,3 +309,29 @@ describe("restoreTravel profile guard", () => {
     expect(writes.length).toBeGreaterThan(0)
   })
 })
+
+describe("active-profile writes", () => {
+  const light: P.Lighting = {
+    mode: 1,
+    brightness: 4,
+    speed: 0,
+    option: 0,
+    rainbow: false,
+    rgb: [255, 0, 0],
+  }
+  it("lighting, preset and travel write nothing when another profile is active", async () => {
+    const { writes, dev } = fakeKeyboard() // fake reports profile 0
+    await expect(dev.setLighting(light, 2)).rejects.toThrow(/profile 1/)
+    await expect(
+      dev.setMagnetismMode(
+        { preset: "gaming", keyboardDisabled: false, gamepadEnabled: false },
+        3,
+      ),
+    ).rejects.toThrow()
+    await expect(dev.setTravel([1], { actuation: 50 }, 1)).rejects.toThrow()
+    await expect(dev.setRapidTrigger([1], true, 1)).rejects.toThrow()
+    expect(writes).toEqual([])
+    await dev.setLighting(light, 0)
+    expect(writes.map((w) => w[0])).toEqual([P.CMD.SET_LEDPARAM])
+  })
+})

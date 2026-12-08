@@ -28,15 +28,35 @@ export class KeymapQuery {
   #keyboard = keyboardContext.get()
   #profile = $derived(globalStateContext.get().profile)
 
+  /** Profile the loaded keymap belongs to (null while loading). */
+  loadedProfile: number | null = $state(null)
+
   constructor() {
     this.keymap = resource(
       () => ({ profile: this.#profile }),
-      (p) => this.#keyboard.getKeymap(p),
+      async (p) => {
+        this.loadedProfile = null
+        const keymap = await this.#keyboard.getKeymap(p)
+        this.loadedProfile = p.profile
+        return keymap
+      },
     )
+  }
+
+  /**
+   * Edits must be checked against the keymap of the profile being written;
+   * right after a profile switch the old profile's data is still shown.
+   */
+  #ready() {
+    if (this.loadedProfile === this.#profile && !this.keymap.loading)
+      return true
+    toast.info("The keymap is still loading; try again in a moment.")
+    return false
   }
 
   async set(params: { layer: number; key: number; keycode: Keycode }) {
     const { layer, key, keycode } = params
+    if (!this.#ready()) return
     const existing = this.keymap.current?.[layer]?.[key]
     if (existing !== undefined && isProtectedKeycode(existing)) {
       toast.error(
@@ -61,6 +81,7 @@ export class KeymapQuery {
    * when the call started; it stops if the keyboard switches profile meanwhile.
    */
   async setMany(changes: { layer: number; key: number; keycode: Keycode }[]) {
+    if (!this.#ready()) return
     // keep bindings made in the official app
     changes = changes.filter(
       ({ layer, key }) =>

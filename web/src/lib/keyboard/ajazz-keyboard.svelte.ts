@@ -126,15 +126,25 @@ export class AjazzKeyboard implements Keyboard {
   setTravel({
     keys,
     patch,
+    profile,
   }: {
     keys: number[]
     patch: Partial<Omit<KeyTravel, "mode">>
+    profile?: number
   }) {
-    return this.device.setTravel(keys, patch)
+    return this.device.setTravel(keys, patch, profile)
   }
 
-  setRapidTrigger({ keys, enabled }: { keys: number[]; enabled: boolean }) {
-    return this.device.setRapidTrigger(keys, enabled)
+  setRapidTrigger({
+    keys,
+    enabled,
+    profile,
+  }: {
+    keys: number[]
+    enabled: boolean
+    profile?: number
+  }) {
+    return this.device.setRapidTrigger(keys, enabled, profile)
   }
 
   restoreTravel(travel: KeyTravel[], profile?: number) {
@@ -145,8 +155,8 @@ export class AjazzKeyboard implements Keyboard {
     return this.device.magnetismMode()
   }
 
-  setMagnetismMode(mode: P.MagnetismMode) {
-    return this.device.setMagnetismMode(mode)
+  setMagnetismMode(mode: P.MagnetismMode, profile?: number) {
+    return this.device.setMagnetismMode(mode, profile)
   }
 
   liveTravel() {
@@ -165,8 +175,8 @@ export class AjazzKeyboard implements Keyboard {
     return this.device.lighting()
   }
 
-  setLighting(lighting: P.Lighting) {
-    return this.device.setLighting(lighting)
+  setLighting(lighting: P.Lighting, profile?: number) {
+    return this.device.setLighting(lighting, profile)
   }
 
   getSleepTimes() {

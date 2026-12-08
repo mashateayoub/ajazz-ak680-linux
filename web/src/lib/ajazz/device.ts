@@ -159,13 +159,30 @@ export class AjazzDevice {
    * keys, write back only the pages that differ (one uninterrupted batch, so
    * every other key keeps its current setting).
    */
+  /**
+   * Inside a batch: fail if the keyboard's active profile isn't `expected`.
+   * Travel, preset and lighting writes always hit the active profile, so the
+   * check must share the batch with the writes.
+   */
+  private async ensureProfile(l: Link, expected?: number) {
+    if (expected === undefined) return
+    const active = P.decodeProfile(await this.q(P.getProfile(), l))
+    if (active !== expected) {
+      throw new Error(
+        `the keyboard switched to profile ${active + 1}; nothing was written`,
+      )
+    }
+  }
+
   async patchArray(
     sub: number,
     indices: number[],
     value: number | ((current: number) => number),
+    expectedProfile?: number,
   ) {
     const f = typeof value === "function" ? value : () => value
     await this.link.batch(async (l) => {
+      await this.ensureProfile(l, expectedProfile)
       const current = await this.readArray(sub, l)
       const next = current.map((v, i) => (indices.includes(i) ? f(v) : v))
       const changed = indices.filter((i) => current[i] !== next[i])
@@ -192,10 +209,14 @@ export class AjazzDevice {
   }
 
   /** Apply `patch` to the keys in `indices`; other keys and settings are untouched. */
-  async setTravel(indices: number[], patch: Partial<KeyTravel>) {
+  async setTravel(
+    indices: number[],
+    patch: Partial<KeyTravel>,
+    expectedProfile?: number,
+  ) {
     for (const [k, v] of Object.entries(patch) as [keyof KeyTravel, number][]) {
       if (v === undefined) continue
-      await this.patchArray(TRAVEL_SUBS[k], indices, v)
+      await this.patchArray(TRAVEL_SUBS[k], indices, v, expectedProfile)
     }
   }
 
@@ -213,14 +234,7 @@ export class AjazzDevice {
       await this.link.batch(async (l) => {
         // travel writes go to the active profile: check it inside the batch,
         // so nothing can switch it between the check and the writes
-        if (expectedProfile !== undefined) {
-          const active = P.decodeProfile(await this.q(P.getProfile(), l))
-          if (active !== expectedProfile) {
-            throw new Error(
-              `the keyboard switched to profile ${active + 1}; stopped`,
-            )
-          }
-        }
+        await this.ensureProfile(l, expectedProfile)
         const current = await this.readArray(sub, l)
         const values = next.map((t) => t[k])
         const changed = values.flatMap((v, i) => (v !== current[i] ? [i] : []))
@@ -232,9 +246,16 @@ export class AjazzDevice {
   }
 
   /** Toggle Rapid Trigger (bit 7 of the key mode), keeping each key's mode. */
-  async setRapidTrigger(indices: number[], on: boolean) {
-    await this.patchArray(P.Sub.KEY_MODE, indices, (m) =>
-      on ? m | P.RAPID_TRIGGER : m & ~P.RAPID_TRIGGER & 0xff,
+  async setRapidTrigger(
+    indices: number[],
+    on: boolean,
+    expectedProfile?: number,
+  ) {
+    await this.patchArray(
+      P.Sub.KEY_MODE,
+      indices,
+      (m) => (on ? m | P.RAPID_TRIGGER : m & ~P.RAPID_TRIGGER & 0xff),
+      expectedProfile,
     )
   }
 
@@ -250,8 +271,11 @@ export class AjazzDevice {
     return P.decodeMagnetismMode(await this.q(P.getMagnetismMode()))
   }
 
-  async setMagnetismMode(m: P.MagnetismMode) {
-    await this.w(P.setMagnetismMode(m))
+  async setMagnetismMode(m: P.MagnetismMode, expectedProfile?: number) {
+    await this.link.batch(async (l) => {
+      await this.ensureProfile(l, expectedProfile)
+      await this.w(P.setMagnetismMode(m), l)
+    })
   }
 
   /** Live key travel (0.01 mm) for every matrix slot. */
@@ -273,8 +297,11 @@ export class AjazzDevice {
     return P.decodeLighting(await this.q(P.getLighting()))
   }
 
-  async setLighting(l: P.Lighting) {
-    await this.w(P.setLighting(l))
+  async setLighting(lighting: P.Lighting, expectedProfile?: number) {
+    await this.link.batch(async (l) => {
+      await this.ensureProfile(l, expectedProfile)
+      await this.w(P.setLighting(lighting), l)
+    })
   }
 
   async sleepTimes() {

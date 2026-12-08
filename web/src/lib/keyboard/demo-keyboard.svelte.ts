@@ -112,22 +112,33 @@ export class DemoKeyboard implements Keyboard {
   async getTravel() {
     return this.#travel[this.#profile].map((t) => ({ ...t }))
   }
+  #ensure(profile?: number) {
+    if (profile !== undefined && profile !== this.#profile) {
+      throw new Error("the keyboard switched profile; nothing was written")
+    }
+  }
   async setTravel({
     keys,
     patch,
+    profile,
   }: {
     keys: number[]
     patch: Partial<Omit<KeyTravel, "mode">>
+    profile?: number
   }) {
+    this.#ensure(profile)
     for (const k of keys) Object.assign(this.#travel[this.#profile][k], patch)
   }
   async setRapidTrigger({
     keys,
     enabled,
+    profile,
   }: {
     keys: number[]
     enabled: boolean
+    profile?: number
   }) {
+    this.#ensure(profile)
     for (const k of keys) {
       const t = this.#travel[this.#profile][k]
       t.mode = enabled
@@ -136,15 +147,14 @@ export class DemoKeyboard implements Keyboard {
     }
   }
   async restoreTravel(travel: KeyTravel[], profile?: number) {
-    if (profile !== undefined && profile !== this.#profile) {
-      throw new Error("the keyboard switched profile; stopped")
-    }
+    this.#ensure(profile)
     this.#travel[this.#profile] = travel.map((t) => ({ ...t }))
   }
   async getMagnetismMode() {
     return { ...this.#mode }
   }
-  async setMagnetismMode(mode: P.MagnetismMode) {
+  async setMagnetismMode(mode: P.MagnetismMode, profile?: number) {
+    this.#ensure(profile)
     this.#mode = { ...mode }
   }
   async liveTravel() {
@@ -162,7 +172,8 @@ export class DemoKeyboard implements Keyboard {
       rgb: [...this.#lighting[this.#profile].rgb] as P.Lighting["rgb"],
     }
   }
-  async setLighting(lighting: P.Lighting) {
+  async setLighting(lighting: P.Lighting, profile?: number) {
+    this.#ensure(profile)
     this.#lighting[this.#profile] = { ...lighting }
   }
   async getSleepTimes() {

@@ -35,24 +35,28 @@ export class ProfileQuery {
   #travelQuery = travelQueryContext.get()
   #settingsQuery = settingsQueryContext.get()
 
-  #timers: ReturnType<typeof setTimeout>[] = []
+  #timers: Record<string, ReturnType<typeof setTimeout>> = {}
   #disposed = false
 
-  /** Re-run `fn` after `ms` unless the configurator is gone. */
-  #later(fn: () => void, ms: number) {
+  /**
+   * Run `fn` after `ms` unless the configurator is gone. One pending timer
+   * per name: a manual refetch replaces the scheduled poll instead of adding
+   * another polling loop.
+   */
+  #later(name: string, fn: () => void, ms: number) {
+    clearTimeout(this.#timers[name])
     if (this.#disposed) return
-    const t = setTimeout(() => {
-      this.#timers = this.#timers.filter((x) => x !== t)
+    this.#timers[name] = setTimeout(() => {
+      delete this.#timers[name]
       if (!this.#disposed) fn()
     }, ms)
-    this.#timers.push(t)
   }
 
   /** Stop polling (configurator closed or keyboard disconnected). */
   dispose() {
     this.#disposed = true
-    for (const t of this.#timers) clearTimeout(t)
-    this.#timers = []
+    for (const t of Object.values(this.#timers)) clearTimeout(t)
+    this.#timers = {}
   }
 
   constructor() {
@@ -66,7 +70,11 @@ export class ProfileQuery {
             this.#globalState.setProfile(ret)
           return ret
         } finally {
-          this.#later(() => this.profile.refetch(), PROFILE_REFETCH_INTERVAL)
+          this.#later(
+            "profile",
+            () => this.profile.refetch(),
+            PROFILE_REFETCH_INTERVAL,
+          )
         }
       },
     )
@@ -76,7 +84,7 @@ export class ProfileQuery {
         try {
           return await this.#keyboard.getBattery()
         } finally {
-          this.#later(() => this.battery.refetch(), 60_000)
+          this.#later("battery", () => this.battery.refetch(), 60_000)
         }
       },
     )

@@ -198,3 +198,28 @@ describe("SerialLink", () => {
     await expect(link.query([1])).resolves.toHaveLength(64)
   })
 })
+
+describe("DongleLink writes", () => {
+  it("report a write the keyboard never confirms", async () => {
+    const dongle = new FakeDongle()
+    let t = 0
+    const link = new DongleLink(
+      dongle,
+      async (ms) => void (t += ms),
+      () => t,
+    )
+    await link.query([0x84]) // routed and online
+    const send = dongle.send.bind(dongle)
+    dongle.send = async (data) => {
+      await send(data)
+      if (data[0] === 0xf7) dongle.buf[5] = 0 // never reply-ready
+    }
+    await expect(link.write([0x07, 1])).rejects.toThrow(/not confirmed/)
+  })
+
+  it("resolve once the keyboard is ready again", async () => {
+    const dongle = new FakeDongle()
+    const link = new DongleLink(dongle, noSleep)
+    await expect(link.write([0x07, 1])).resolves.toBeUndefined()
+  })
+})
