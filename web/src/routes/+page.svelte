@@ -19,10 +19,14 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import { Button } from "$lib/components/ui/button"
   import Configurator from "$lib/configurator/configurator.svelte"
   import type { Keyboard } from "$lib/keyboard"
-  import { connect } from "$lib/keyboard/ajazz-keyboard.svelte"
+  import { connect, connectionOf } from "$lib/keyboard/ajazz-keyboard.svelte"
+  import { onMount } from "svelte"
   import { toast } from "svelte-sonner"
 
   let keyboard: Keyboard | null = $state(null)
+  const PLUG_DELAY = 500
+  let canLeave: (() => boolean) | undefined = $state()
+  const confirmLeave = () => canLeave?.() ?? true
   let connecting = $state(false)
   const hasWebHid = typeof navigator !== "undefined" && "hid" in navigator
 
@@ -42,7 +46,41 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     return pts.join(" ")
   })()
 
+  // A keyboard plugged in (or the dongle plugged back) that this browser may
+  // already use: connect to it without a click. Plugging the cable in while
+  // on the dongle offers to switch.
+  onMount(() => {
+    if (!hasWebHid) return
+    const onHidConnect = (e: HIDConnectionEvent) => {
+      const kind = connectionOf(e.device)
+      if (!kind) return
+      if (!keyboard) {
+        // give the system a moment to finish setting the device up
+        setTimeout(() => void handleConnect(), PLUG_DELAY)
+      } else if (kind === "wired" && keyboard.wireless) {
+        const current = keyboard
+        toast.info("USB cable connected.", {
+          action: {
+            label: "Switch to USB",
+            onClick: () => void switchTo(current),
+          },
+        })
+      }
+    }
+    navigator.hid.addEventListener("connect", onHidConnect)
+    return () => navigator.hid.removeEventListener("connect", onHidConnect)
+  })
+
+  const switchTo = async (from: Keyboard) => {
+    if (keyboard !== from) return
+    // the configurator asks before leaving with unapplied changes
+    if (!confirmLeave()) return
+    await from.disconnect()
+    await handleConnect()
+  }
+
   const handleConnect = async (choose = false) => {
+    if (connecting) return
     connecting = true
     try {
       keyboard = await connect(
@@ -66,7 +104,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 </script>
 
 {#if keyboard}
-  <Configurator {keyboard} />
+  <Configurator {keyboard} bind:canLeave />
 {:else}
   <main class="relative flex flex-1 items-center overflow-hidden bench-grid">
     <div

@@ -154,6 +154,9 @@ export class DongleLink implements Link {
   status: DongleStatus | null = null
   private statusAt = -Infinity
   private routed = false
+  /** Called when the keyboard behind the dongle goes offline or comes back. */
+  onOnlineChange: ((online: boolean) => void) | null = null
+  private lastOnline: boolean | null = null
 
   constructor(
     private port: FeaturePort,
@@ -169,6 +172,11 @@ export class DongleLink implements Link {
       if (r.some((b) => b !== 0)) {
         this.status = decodeDongleStatus(r)
         this.statusAt = this.now()
+        const online = this.status.keyboardOnline
+        if (online !== this.lastOnline) {
+          this.lastOnline = online
+          this.onOnlineChange?.(online)
+        }
         return this.status
       }
       await this.wait(10)

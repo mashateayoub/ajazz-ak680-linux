@@ -410,6 +410,13 @@ export class PendingChanges {
   }
 
   /** Everything is being reloaded from the keyboard (e.g. factory reset). */
+  /** Read again every section whose last read failed (the keyboard woke up). */
+  recover() {
+    for (const s of this.#items)
+      if (s.resource.error !== undefined && !s.resource.loading)
+        void s.refresh().catch(() => {})
+  }
+
   forgetAll() {
     for (const s of this.#items) s.forget()
   }

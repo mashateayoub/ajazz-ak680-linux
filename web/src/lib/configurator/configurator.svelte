@@ -34,7 +34,14 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import { profileQueryContext } from "./queries/profile-query.svelte"
   import { pendingChangesContext } from "./queries/staged.svelte"
 
-  const { keyboard }: { keyboard: Keyboard } = $props()
+  let {
+    keyboard,
+    canLeave = $bindable(),
+  }: {
+    keyboard: Keyboard
+    /** Set here: false (with a notice) while edits are pending or applying. */
+    canLeave?: () => boolean
+  } = $props()
 
   const profilesTab = import("./profiles/profiles-tab.svelte")
   const remapTab = import("./remap/remap-tab.svelte")
@@ -75,6 +82,23 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     if (type === "leave" || (!pending.dirty && !pending.busy)) return
     cancel()
     toast.info("Apply or discard your pending changes first.")
+  })
+
+  canLeave = () => {
+    if (!pending.dirty && !pending.busy) return true
+    toast.info("Apply or discard your pending changes first.")
+    return false
+  }
+
+  // the keyboard woke up: read again what failed while it was away
+  let wasOnline = true
+  $effect(() => {
+    const online = keyboard.online
+    if (online && !wasOnline) {
+      pending.recover()
+      toast.success("Keyboard is back.")
+    }
+    wasOnline = online
   })
 
   onDestroy(() => {
