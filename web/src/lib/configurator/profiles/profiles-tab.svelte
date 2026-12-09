@@ -18,7 +18,6 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import type { KeyTravel } from "$lib/ajazz/device"
   import { MATRIX_SIZE, RAPID_TRIGGER } from "$lib/ajazz/protocol"
   import FixedScrollArea from "$lib/components/fixed-scroll-area.svelte"
-  import { Badge } from "$lib/components/ui/badge"
   import { Button } from "$lib/components/ui/button"
   import { keyboardContext, LAYER_BASE } from "$lib/keyboard"
   import { isProtectedKeycode } from "$lib/keycodes"
@@ -224,34 +223,56 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   {...props}
 >
   <FixedScrollArea class="flex flex-col gap-4 p-4">
-    <div class="grid shrink-0">
-      <span class="font-semibold">Profiles</span>
+    <div class="grid shrink-0 gap-1">
+      <h2
+        class="font-display text-xs font-semibold tracking-[0.2em] text-muted-foreground uppercase"
+      >
+        Onboard memory
+      </h2>
       <span class="text-sm text-muted-foreground">
         The keyboard stores {numProfiles} profiles, each with its own keymap, key
         travel and lighting. Only the active profile can be edited.
       </span>
     </div>
-    <div class="grid grid-cols-2 gap-4">
+    <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
       {#each { length: numProfiles }, profile (profile)}
-        <div
-          class="flex items-center gap-4 rounded-lg border bg-card p-4 text-card-foreground shadow-sm"
+        {@const active = profile === activeProfile}
+        <button
+          class="group relative flex aspect-[4/3] flex-col justify-between overflow-hidden rounded-lg border p-4 text-left transition-all disabled:cursor-default {active
+            ? 'border-signal/60 bg-signal/10 shadow-[0_0_24px_-10px_var(--signal)]'
+            : 'bg-card/70 hover:-translate-y-0.5 hover:border-signal/40'}"
+          disabled={active || busy || activeProfile === undefined}
+          onclick={() => profileQuery.activate(profile)}
         >
-          <div class="grid flex-1 truncate font-semibold">
-            Profile {profile + 1}
-          </div>
-          {#if profile === activeProfile}
-            <Badge>Active</Badge>
-          {:else}
-            <Button
-              disabled={busy || activeProfile === undefined}
-              onclick={() => profileQuery.activate(profile)}
-              size="sm"
-              variant="outline"
+          <span
+            class="readout text-5xl leading-none font-semibold {active
+              ? 'text-signal'
+              : 'text-muted-foreground/50 group-hover:text-foreground'} transition-colors"
+          >
+            {String(profile + 1).padStart(2, "0")}
+          </span>
+          <span class="flex items-center justify-between">
+            <span
+              class="font-display text-sm font-semibold tracking-[0.12em] whitespace-nowrap uppercase"
+              >Profile {profile + 1}</span
             >
-              Activate
-            </Button>
-          {/if}
-        </div>
+            {#if active}
+              <span
+                class="flex items-center gap-1.5 font-display text-[10px] font-bold tracking-[0.18em] text-signal uppercase"
+              >
+                <span
+                  class="size-1.5 animate-pulse rounded-full bg-signal shadow-[0_0_6px_var(--signal)]"
+                ></span>
+                Active
+              </span>
+            {:else}
+              <span
+                class="text-xs text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100"
+                >Activate →</span
+              >
+            {/if}
+          </span>
+        </button>
       {/each}
     </div>
     <div class="flex items-center gap-2">

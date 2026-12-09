@@ -25,7 +25,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 <Sidebar.Menu>
   <Sidebar.MenuItem>
-    <Sidebar.GroupLabel class="truncate text-sm">
+    <Sidebar.GroupLabel class="truncate readout text-[11px]">
       ajazz-config · {fw}
     </Sidebar.GroupLabel>
   </Sidebar.MenuItem>

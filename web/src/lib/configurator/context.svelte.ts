@@ -40,10 +40,30 @@ export const remapStateContext = new Context<ConfiguratorRemapState>(
 export class ConfiguratorPerformanceState {
   keys = new SvelteSet<number>()
   showKeymap = $state(false)
+  /** poll live key travel for the caps and the travel scope */
+  live = $state(true)
+  /** key shown in the travel scope; null = the first selected key */
+  focus: number | null = $state(null)
+  /** slider positions while dragging, so the scope previews them */
+  draft: Partial<
+    Record<
+      "actuation" | "release" | "rtPress" | "rtRelease" | "deadZone",
+      number
+    >
+  > = $state({})
+
+  /** the key the scope follows */
+  get scopeKey(): number | null {
+    if (this.focus !== null) return this.focus
+    for (const k of this.keys) return k
+    return null
+  }
 
   reset() {
     this.keys.clear()
     this.showKeymap = false
+    this.focus = null
+    this.draft = {}
   }
 }
 

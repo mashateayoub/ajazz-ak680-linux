@@ -17,9 +17,12 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import AreaSelect from "$lib/components/area-select.svelte"
   import { KeyboardEditorKeyboard } from "$lib/components/keyboard-editor"
   import * as KeycodeButton from "$lib/components/keycode-button"
+  import { mmToUnits } from "$lib/distance"
+  import { keyboardContext } from "$lib/keyboard"
   import { ToggleGroup } from "bits-ui"
   import { performanceStateContext } from "../context.svelte"
   import { keymapQueryContext } from "../queries/keymap-query.svelte"
+  import { liveTravelQueryContext } from "../queries/live-travel-query.svelte"
   import { travelQueryContext } from "../queries/travel-query.svelte"
   import PerformanceKeyButton from "./performance-key-button.svelte"
 
@@ -28,6 +31,14 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
   const { current: keymap } = $derived(keymapQueryContext.get().keymap)
   const { current: travel } = $derived(travelQueryContext.get().travel)
+  const liveQuery = liveTravelQueryContext.get()
+  const live = $derived(
+    performanceState.live && !liveQuery.error
+      ? liveQuery.travel.current
+      : undefined,
+  )
+  const { metadata } = keyboardContext.get()
+  const full = mmToUnits(metadata.travel.max)
 
   let isDragging = $state(false)
 </script>
@@ -54,6 +65,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
             <ToggleGroup.Item
               data-selectable
               data-selectable-index={key}
+              ondblclick={() => (performanceState.focus = key)}
               onmousedown={(e) => {
                 e.stopPropagation()
                 isDragging = true
@@ -68,9 +80,19 @@ this program. If not, see <https://www.gnu.org/licenses/>.
             >
               {#snippet child({ props })}
                 {#if showKeymap}
-                  <KeycodeButton.Root keycode={keymap[0][key]} {...props} />
+                  <KeycodeButton.Root
+                    keycode={keymap[0][key]}
+                    press={(live?.[key] ?? 0) / full}
+                    {...props}
+                  />
                 {:else}
-                  <PerformanceKeyButton travel={travel[key]} {...props} />
+                  <PerformanceKeyButton
+                    {full}
+                    legend={metadata.keyNames[String(key)]}
+                    live={live?.[key] ?? 0}
+                    travel={travel[key]}
+                    {...props}
+                  />
                 {/if}
               {/snippet}
             </ToggleGroup.Item>

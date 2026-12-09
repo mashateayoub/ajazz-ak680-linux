@@ -27,8 +27,11 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     max,
     step,
     committed = $bindable(),
+    value = $bindable(0),
+    accent,
     display,
     onCommit,
+    onDraft,
     ...props
   }: WithoutChildren<HTMLAttributes<HTMLDivElement>> & {
     disabled?: boolean
@@ -38,11 +41,15 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     max?: number
     step?: number
     committed?: number
+    /** the live (uncommitted) position while dragging */
+    value?: number
+    /** CSS colour for the swatch, range and thumb mark */
+    accent?: string
     display?: (v: number) => string
     onCommit?: (v: number) => void
+    /** the position while the user drags; undefined once it is committed */
+    onDraft?: (v: number | undefined) => void
   } = $props()
-
-  let value = $state(0)
 
   $effect(() => {
     if (committed !== undefined) {
@@ -51,13 +58,27 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   })
 </script>
 
-<div class={cn("flex flex-col", className)} {...props}>
-  <div class={cn("grid text-sm text-wrap", disabled && "opacity-50")}>
-    <span class="font-medium">
-      {title}: {display?.(value) ?? value}
-    </span>
+<div
+  class={cn("flex flex-col", className)}
+  style:--slider-accent={accent}
+  {...props}
+>
+  <div class={cn("grid gap-0.5 text-wrap", disabled && "opacity-50")}>
+    <div class="flex items-baseline justify-between gap-3">
+      <span
+        class="flex items-center gap-2 font-display text-xs font-semibold tracking-[0.12em] uppercase"
+      >
+        {#if accent}
+          <span class="size-2 rounded-[2px]" style:background={accent}></span>
+        {/if}
+        {title}
+      </span>
+      <span class="readout text-lg leading-none font-medium tabular-nums">
+        {display?.(value) ?? value}
+      </span>
+    </div>
     {#if description}
-      <span class="text-muted-foreground">{description}</span>
+      <span class="text-xs text-muted-foreground">{description}</span>
     {/if}
   </div>
   <Slider
@@ -66,9 +87,11 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     {disabled}
     {min}
     {max}
+    onValueChange={(v) => onDraft?.(v)}
     onValueCommit={(v) => {
       committed = v
       onCommit?.(v)
+      onDraft?.(undefined)
     }}
     {step}
     type="single"

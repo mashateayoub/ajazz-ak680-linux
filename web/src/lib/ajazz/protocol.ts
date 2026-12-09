@@ -129,13 +129,29 @@ export const KC_FN: Keycode = packKeycode([10, 1, 0, 0])
 
 // ---- command builders -----------------------------------------------------------
 
-export type Packet = { msg: number[]; checksum: Checksum; delay?: number }
+export type Packet = {
+  msg: number[]
+  checksum: Checksum
+  delay?: number
+  /** the reply starts with an echo of the command header (msg[0]) */
+  echo?: boolean
+}
 
 const bit7 = (msg: number[], delay?: number): Packet => ({
   msg,
   checksum: Checksum.BIT7,
   delay,
 })
+/** A read whose reply echoes the command header (single-value getters). */
+const echoed = (msg: number[]): Packet => ({ ...bit7(msg), echo: true })
+
+/**
+ * True if `r` cannot be the reply to `p`: an echoing read came back without
+ * its header and all zeros. That is the keyboard's acknowledgement of the
+ * previous write, picked up before the real reply arrived.
+ */
+export const isStaleReply = (p: Packet, r: Uint8Array) =>
+  !!p.echo && r[0] !== p.msg[0] && r.subarray(0, 16).every((b) => b === 0)
 
 export const getFirmwareVersion = () => bit7([CMD.GET_REV])
 export const decodeFirmwareVersion = (r: Uint8Array) => r[7] | (r[8] << 8)
@@ -145,7 +161,7 @@ export const prepare = (): Packet => ({
   msg: [CMD.PREPARE, 0x40],
   checksum: Checksum.NONE,
 })
-export const getDeviceId = () => bit7([0x8f])
+export const getDeviceId = () => echoed([0x8f])
 export const decodeDeviceId = (r: Uint8Array) =>
   r[0] === 0x8f
     ? ((r[1] | (r[2] << 8) | (r[3] << 16) | (r[4] << 24)) & 0x7fffffff) >>> 0
@@ -156,9 +172,13 @@ export const decodeDeviceId = (r: Uint8Array) =>
  * status reply ([F7] r[1]), as in the vendor UI; there is no per-keyboard
  * battery command (130 answers 100 regardless of charge).
  */
-export type Battery = { level: number }
+export type Battery = {
+  level: number
+  /** last known level: the keyboard is asleep, the dongle has no reading */
+  stale?: boolean
+}
 
-export const getProfile = () => bit7([CMD.GET_PROFILE])
+export const getProfile = () => echoed([CMD.GET_PROFILE])
 export const decodeProfile = (r: Uint8Array) => r[1]
 export const setProfile = (profile: number) => bit7([CMD.SET_PROFILE, profile])
 
@@ -173,7 +193,7 @@ export const keymapSlot = (profile: number, subLayer = 0) =>
  * (Verified on the AK680 MAX: one key per request, the reply echoes the header.)
  */
 export const getKeymapKey = (slot: number, index: number) =>
-  bit7([CMD.GET_KEYMATRIX, slot, index])
+  echoed([CMD.GET_KEYMATRIX, slot, index])
 
 /** Keycode in a single-key reply (keymap and Fn layer). */
 export const decodeKeyReply = (r: Uint8Array): Keycode => packKeycode(r, 8)
@@ -202,7 +222,7 @@ export type FnOs = keyof typeof FnOs
 
 /** Read one Fn-layer key: [144, os, fnIndex, index] -> keycode at bytes 8..11 (verified). */
 export const getFnKey = (os: FnOs, fnIndex: number, index: number) =>
-  bit7([CMD.GET_FN, FnOs[os], fnIndex, index])
+  echoed([CMD.GET_FN, FnOs[os], fnIndex, index])
 
 /** Set one Fn-layer key (xia.setFnKeyConfigSimple). */
 export const setFnKey = (
@@ -318,7 +338,7 @@ export type MagnetismMode = {
   keyboardDisabled: boolean
   gamepadEnabled: boolean
 }
-export const getMagnetismMode = () => bit7([CMD.GET_KEY_MAGNETISM_MODE])
+export const getMagnetismMode = () => echoed([CMD.GET_KEY_MAGNETISM_MODE])
 export const decodeMagnetismMode = (r: Uint8Array): MagnetismMode => ({
   preset: PRESETS[r[1]] ?? "comfort",
   keyboardDisabled: r[2] === 1,
@@ -359,7 +379,7 @@ export type Lighting = {
   rgb: [number, number, number]
 }
 
-export const getLighting = () => bit7([CMD.GET_LEDPARAM])
+export const getLighting = () => echoed([CMD.GET_LEDPARAM])
 export const decodeLighting = (r: Uint8Array): Lighting => ({
   mode: r[1],
   speed: MAX_SPEED - r[2],
@@ -483,7 +503,7 @@ export type SleepTimes = {
   bluetoothDeep: number
   wirelessDeep: number
 }
-export const getSleepTimes = () => bit7([CMD.GET_SLEEPTIME])
+export const getSleepTimes = () => echoed([CMD.GET_SLEEPTIME])
 export const decodeSleepTimes = (r: Uint8Array): SleepTimes => ({
   bluetooth: r[8] | (r[9] << 8),
   wireless: r[10] | (r[11] << 8),
@@ -511,7 +531,7 @@ export type KeyboardOptions = {
   antiTouch: boolean
   rtStability: number
 }
-export const getKeyboardOptions = () => bit7([CMD.GET_KBOPTION])
+export const getKeyboardOptions = () => echoed([CMD.GET_KBOPTION])
 export const decodeKeyboardOptions = (r: Uint8Array): KeyboardOptions => ({
   os: KB_OS[r[1]] ?? "win",
   fnIndex: r[2],

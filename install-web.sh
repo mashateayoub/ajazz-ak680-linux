@@ -41,7 +41,7 @@ if [[ -z "${1:-}" ]]; then
     done
 fi
 WORK=""
-cleanup() { [[ -n "$WORK" ]] && rm -rf "$WORK"; }
+cleanup() { if [[ -n "$WORK" ]]; then rm -rf "$WORK"; fi; }
 trap cleanup EXIT
 if [[ -z "$bundle" ]]; then
     src="${1:-}"
@@ -95,7 +95,10 @@ cat > "$HOME/.local/bin/$APP_NAME" <<EOF
 #!/bin/sh
 # Start the local server and open ajazz-config in a Chromium-based browser.
 systemctl --user start $APP_NAME.service
-url="http://127.0.0.1:$PORT/"
+# the build's timestamp in the URL: Chrome never reuses a cached page from an
+# older install (older builds were served without cache headers)
+v=\$(stat -c %Y $(printf "%q" "$PREFIX/build/index.html") 2>/dev/null || echo 0)
+url="http://127.0.0.1:$PORT/?v=\$v"
 for b in google-chrome chromium chromium-browser brave-browser microsoft-edge; do
     if command -v "\$b" >/dev/null 2>&1; then exec "\$b" --app="\$url" "\$@"; fi
 done

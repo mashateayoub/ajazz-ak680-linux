@@ -46,16 +46,51 @@ this program. If not, see <https://www.gnu.org/licenses/>.
             {...props}
           >
             <div
-              class="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground"
+              class="relative flex aspect-square size-8 items-center justify-center rounded-md border border-signal/30 bg-signal/10 text-signal"
             >
               <KeyboardIcon class="size-4" />
+              <!-- link indicator -->
+              <span
+                class="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-signal shadow-[0_0_6px_var(--signal)]"
+              ></span>
             </div>
-            <div class="grid flex-1 text-left text-sm leading-tight">
-              <span class="truncate font-medium">{name}</span>
-              <span class="truncate text-xs text-muted-foreground">
-                {demo ? "Demo" : wireless ? "2.4 GHz" : "USB"}
+            <div class="grid flex-1 gap-0.5 text-left leading-tight">
+              <span
+                class="truncate font-display text-sm font-semibold tracking-wide uppercase"
+                >{name}</span
+              >
+              <span
+                class="flex items-center gap-1.5 truncate text-[11px] text-muted-foreground"
+              >
+                <span class="readout"
+                  >{demo ? "DEMO" : wireless ? "2.4 GHz" : "USB"}</span
+                >
                 {#if battery}
-                  · {battery.level}%
+                  <span
+                    class={[
+                      "flex items-center gap-1",
+                      battery.stale && "opacity-50",
+                    ]}
+                    title={battery.stale
+                      ? "Last known level: the keyboard is asleep"
+                      : undefined}
+                    aria-label="battery {battery.level}%{battery.stale
+                      ? ', last known'
+                      : ''}"
+                  >
+                    <span
+                      class="relative flex h-2.5 w-5 items-center rounded-[2px] border border-current p-px after:absolute after:-right-[3px] after:h-1 after:w-0.5 after:rounded-r-[1px] after:bg-current"
+                    >
+                      <span
+                        class={[
+                          "h-full rounded-[1px] transition-[width] duration-500",
+                          battery.level <= 20 ? "bg-deadzone" : "bg-signal",
+                        ]}
+                        style:width="{battery.level}%"
+                      ></span>
+                    </span>
+                    <span class="readout">{battery.level}%</span>
+                  </span>
                 {/if}
               </span>
             </div>

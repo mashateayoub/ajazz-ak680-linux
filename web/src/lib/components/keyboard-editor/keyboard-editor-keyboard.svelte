@@ -38,13 +38,14 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
   const fontSize = $derived(
     Math.min(
-      containerWidth / unitToEM(displayLayout.width),
-      containerHeight / unitToEM(displayLayout.height),
+      // + 1em for the plate around the keys
+      containerWidth / (unitToEM(displayLayout.width) + 1),
+      containerHeight / (unitToEM(displayLayout.height) + 1),
     ),
   )
 </script>
 
-<div class={cn("flex-1 p-4 select-none", className)} {...props}>
+<div class={cn("flex-1 bench-grid p-6 select-none", className)} {...props}>
   <div
     bind:clientWidth={containerWidth}
     bind:clientHeight={containerHeight}
@@ -53,15 +54,26 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   >
     {#if fontSize > 0}
       <div class="absolute inset-0 grid place-items-center">
+        <!-- the plate: keys sit on a recessed tray -->
         <div
-          class="relative"
-          style={unitToStyle(displayLayout.width, displayLayout.height)}
+          class="rounded-[0.9em] bg-linear-to-b from-black/25 to-black/10 p-[0.45em] shadow-[inset_0_0.1em_0.4em_rgb(0_0_0/0.35),0_0_0_1px_var(--border)] dark:from-black/45 dark:to-black/20"
         >
-          {#each displayLayout.displayKeys as { key, w, h, x, y }, i (i)}
-            <div class="absolute p-0.5" style={unitToStyle(w, h, x, y)}>
-              {@render keyGenerator?.(key)}
-            </div>
-          {/each}
+          <div
+            class="relative"
+            style={unitToStyle(displayLayout.width, displayLayout.height)}
+          >
+            {#each displayLayout.displayKeys as { key, w, h, x, y }, i (i)}
+              <!-- entrance sweeps left to right like a scan -->
+              <div
+                class="absolute animate-rise p-[0.09em]"
+                style="{unitToStyle(w, h, x, y)} animation-delay: {Math.round(
+                  x * 22 + y * 14,
+                )}ms;"
+              >
+                {@render keyGenerator?.(key)}
+              </div>
+            {/each}
+          </div>
         </div>
       </div>
     {/if}

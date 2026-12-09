@@ -16,8 +16,10 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 <script lang="ts">
   import { Toaster } from "$lib/components/ui/sonner"
   import "../app.css"
-  import "@fontsource-variable/geist/wght.css"
-  import "@fontsource-variable/geist-mono/wght.css"
+  import "@fontsource-variable/ibm-plex-sans/wght.css"
+  import "@fontsource-variable/jetbrains-mono/wght.css"
+  import "@fontsource/chakra-petch/500.css"
+  import "@fontsource/chakra-petch/600.css"
   import { ModeWatcher } from "mode-watcher"
 
   let { children } = $props()
@@ -41,7 +43,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   <link rel="manifest" href="/manifest.json" />
 </svelte:head>
 
-<ModeWatcher />
+<ModeWatcher defaultMode="dark" />
 <Toaster />
 <div class="relative flex min-h-svh flex-col bg-background font-sans">
   {@render children?.()}

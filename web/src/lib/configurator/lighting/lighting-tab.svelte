@@ -22,17 +22,29 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   } from "$lib/ajazz/protocol"
   import CommitSlider from "$lib/components/commit-slider.svelte"
   import FixedScrollArea from "$lib/components/fixed-scroll-area.svelte"
+  import * as KeyboardEditor from "$lib/components/keyboard-editor"
   import Switch from "$lib/components/switch.svelte"
-  import * as Select from "$lib/components/ui/select"
   import * as ToggleGroup from "$lib/components/ui/toggle-group"
-  import { cn, type WithoutChildren } from "$lib/utils"
-  import type { HTMLAttributes } from "svelte/elements"
+  import type { WithoutChildren } from "$lib/utils"
+  import type { ComponentProps } from "svelte"
   import { settingsQueryContext } from "../queries/settings-query.svelte"
+  import LightingPreview from "./lighting-preview.svelte"
 
   const {
-    class: className,
     ...props
-  }: WithoutChildren<HTMLAttributes<HTMLDivElement>> = $props()
+  }: WithoutChildren<ComponentProps<typeof KeyboardEditor.Root>> = $props()
+
+  const SWATCHES: [number, number, number][] = [
+    [255, 0, 0],
+    [255, 96, 0],
+    [255, 208, 0],
+    [0, 255, 64],
+    [0, 255, 208],
+    [0, 96, 255],
+    [160, 0, 255],
+    [255, 0, 160],
+    [255, 255, 255],
+  ]
 
   const settingsQuery = settingsQueryContext.get()
   const { current: lighting } = $derived(settingsQuery.lighting)
@@ -56,112 +68,199 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     return () => clearTimeout(colorTimer)
   })
   const ready = $derived(settingsQuery.lightingReady)
+
+  // radio-group keyboard pattern: one Tab stop, arrows move and select
+  const activeIndex = $derived(
+    LIGHT_EFFECTS.findIndex((e) => e.mode === lighting?.mode),
+  )
+  const onEffectKey = (ev: KeyboardEvent, i: number) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[
+      ev.key
+    ]
+    if (!step) return
+    ev.preventDefault()
+    const n = LIGHT_EFFECTS.length
+    const next = (i + step + n) % n
+    const el = (
+      ev.currentTarget as HTMLElement
+    ).parentElement?.querySelector<HTMLElement>(`[data-effect-index="${next}"]`)
+    el?.focus()
+    update({ mode: LIGHT_EFFECTS[next].mode, option: 0 })
+  }
 </script>
 
-<div
-  class={cn("mx-auto flex size-full max-w-3xl flex-col", className)}
-  {...props}
->
-  <FixedScrollArea class="flex flex-col gap-6 p-4">
-    <div class="flex flex-col gap-2">
-      <span class="text-sm font-semibold">Effect</span>
-      <Select.Root
-        bind:value={
-          () => String(lighting?.mode ?? ""),
-          (v) => update({ mode: Number(v), option: 0 })
-        }
-        disabled={!lighting || !ready}
-        type="single"
-      >
-        <Select.Trigger class="w-64">
-          {shown?.name ?? (lighting ? `Mode ${lighting.mode}` : "…")}
-        </Select.Trigger>
-        <Select.Content>
-          {#each LIGHT_EFFECTS as e (e.mode)}
-            <Select.Item value={String(e.mode)}>{e.name}</Select.Item>
-          {/each}
-        </Select.Content>
-      </Select.Root>
-    </div>
-
-    {#if lighting && ready && shown && shown.mode !== 0}
-      {#if shown.options}
-        <div class="flex flex-col gap-2">
-          <span class="text-sm font-semibold">
-            {shown.mode === 13 ? "Picture" : "Direction"}
-          </span>
-          <ToggleGroup.Root
-            bind:value={
-              () => String(lighting.option),
-              (v) => v !== "" && update({ option: Number(v) })
-            }
-            type="single"
-            variant="outline"
-          >
-            {#each shown.options as label, i (i)}
-              <ToggleGroup.Item class="px-3" value={String(i)}
-                >{label}</ToggleGroup.Item
+<KeyboardEditor.Root {...props}>
+  <KeyboardEditor.Pane>
+    <LightingPreview {lighting} />
+    <KeyboardEditor.Menubar>
+      <span class="text-xs text-muted-foreground">
+        Preview: the keyboard draws its own animation, which can differ.
+        Lighting belongs to the active profile.
+      </span>
+      <KeyboardEditor.LayoutDialog />
+    </KeyboardEditor.Menubar>
+  </KeyboardEditor.Pane>
+  <KeyboardEditor.Handle />
+  <KeyboardEditor.Pane>
+    <div
+      class="mx-auto grid size-full max-w-7xl grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)] gap-6 p-4"
+    >
+      <!-- effect gallery -->
+      <FixedScrollArea class="pr-3">
+        <h2
+          class="mb-3 font-display text-xs font-semibold tracking-[0.2em] text-muted-foreground uppercase"
+        >
+          Effect
+        </h2>
+        <div
+          class="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2"
+          role="radiogroup"
+          aria-label="Lighting effect"
+        >
+          {#each LIGHT_EFFECTS as e, i (e.mode)}
+            {@const active = lighting?.mode === e.mode}
+            <button
+              aria-checked={active}
+              data-effect-index={i}
+              onkeydown={(ev) => onEffectKey(ev, i)}
+              tabindex={active || (activeIndex < 0 && i === 0) ? 0 : -1}
+              class="group flex items-center gap-2.5 rounded-md border px-3 py-2.5 text-left text-sm transition-all hover:-translate-y-px hover:border-signal/40 disabled:pointer-events-none disabled:opacity-50 {active
+                ? 'border-signal/60 bg-signal/10 text-signal shadow-[0_0_14px_-6px_var(--signal)]'
+                : 'bg-card/60'}"
+              disabled={!lighting || !ready}
+              onclick={() => !active && update({ mode: e.mode, option: 0 })}
+              role="radio"
+            >
+              <span
+                class="readout text-[10px] {active
+                  ? 'text-signal'
+                  : 'text-muted-foreground'}"
+                >{String(e.mode).padStart(2, "0")}</span
               >
-            {/each}
-          </ToggleGroup.Root>
+              <span class="truncate font-medium">{e.name}</span>
+            </button>
+          {/each}
         </div>
-      {/if}
+      </FixedScrollArea>
 
-      {#if shown.mode !== 13}
-        <CommitSlider
-          bind:committed={
-            () => lighting.brightness, (v) => update({ brightness: v })
-          }
-          display={(v) => `${v} / ${MAX_BRIGHTNESS}`}
-          max={MAX_BRIGHTNESS}
-          min={0}
-          step={1}
-          title="Brightness"
-        />
-      {/if}
+      <!-- parameters -->
+      <FixedScrollArea class="flex flex-col gap-5 pr-3">
+        {#if lighting && ready && shown && shown.mode !== 0}
+          {#if shown.options}
+            <div class="flex flex-col gap-2">
+              <span
+                class="font-display text-xs font-semibold tracking-[0.12em] uppercase"
+              >
+                {shown.mode === 13 ? "Picture" : "Direction"}
+              </span>
+              <ToggleGroup.Root
+                bind:value={
+                  () => String(lighting.option),
+                  (v) => v !== "" && update({ option: Number(v) })
+                }
+                type="single"
+                variant="outline"
+              >
+                {#each shown.options as label, i (i)}
+                  <ToggleGroup.Item class="px-3" value={String(i)}
+                    >{label}</ToggleGroup.Item
+                  >
+                {/each}
+              </ToggleGroup.Root>
+            </div>
+          {/if}
 
-      {#if shown.speed}
-        <CommitSlider
-          bind:committed={() => lighting.speed, (v) => update({ speed: v })}
-          display={(v) => `${v} / ${MAX_SPEED}`}
-          max={MAX_SPEED}
-          min={0}
-          step={1}
-          title="Speed"
-        />
-      {/if}
-
-      {#if shown.color}
-        <Switch
-          bind:checked={() => lighting.rainbow, (v) => update({ rainbow: v })}
-          description="Cycle through all colours instead of using one colour."
-          id="rainbow"
-          title="Rainbow"
-        />
-        {#if !lighting.rainbow}
-          <label class="flex items-center gap-3 text-sm font-semibold">
-            Colour
-            <input
-              class="h-8 w-16 cursor-pointer rounded border bg-transparent"
-              oninput={(e) => {
-                const value = e.currentTarget.value
-                clearTimeout(colorTimer)
-                colorTimer = setTimeout(
-                  () => update({ rgb: fromHex(value) }),
-                  250,
-                )
-              }}
-              type="color"
-              value={toHex(lighting.rgb)}
+          {#if shown.mode !== 13}
+            <CommitSlider
+              accent="var(--signal)"
+              bind:committed={
+                () => lighting.brightness, (v) => update({ brightness: v })
+              }
+              display={(v) => `${v} / ${MAX_BRIGHTNESS}`}
+              max={MAX_BRIGHTNESS}
+              min={0}
+              step={1}
+              title="Brightness"
             />
-          </label>
-        {/if}
-      {/if}
-    {/if}
+          {/if}
 
-    <p class="text-sm text-muted-foreground">
-      Lighting belongs to the active profile. Music and screen-colour sync
-      effects are not available in this app.
-    </p>
-  </FixedScrollArea>
-</div>
+          {#if shown.speed}
+            <CommitSlider
+              accent="var(--signal)"
+              bind:committed={() => lighting.speed, (v) => update({ speed: v })}
+              display={(v) => `${v} / ${MAX_SPEED}`}
+              max={MAX_SPEED}
+              min={0}
+              step={1}
+              title="Speed"
+            />
+          {/if}
+
+          {#if shown.color}
+            <Switch
+              bind:checked={
+                () => lighting.rainbow, (v) => update({ rainbow: v })
+              }
+              description="Cycle through all colours instead of one."
+              id="rainbow"
+              title="Rainbow"
+            />
+            {#if !lighting.rainbow}
+              <div class="flex flex-col gap-2">
+                <span
+                  class="font-display text-xs font-semibold tracking-[0.12em] uppercase"
+                >
+                  Colour
+                </span>
+                <div class="flex flex-wrap items-center gap-2">
+                  {#each SWATCHES as sw (sw.join())}
+                    {@const on = sw.every((c, i) => c === lighting.rgb[i])}
+                    <button
+                      aria-label="colour {toHex(sw)}"
+                      class="size-7 rounded-md border border-white/10 transition-transform hover:scale-110 {on
+                        ? 'ring-2 ring-foreground ring-offset-2 ring-offset-background'
+                        : ''}"
+                      onclick={() => {
+                        // the swatch wins over a custom colour still debouncing
+                        clearTimeout(colorTimer)
+                        update({ rgb: sw })
+                      }}
+                      style:background={toHex(sw)}
+                      style:box-shadow="0 0 12px -3px {toHex(sw)}"
+                    ></button>
+                  {/each}
+                  <label
+                    class="relative size-7 cursor-pointer overflow-hidden rounded-md border bg-[conic-gradient(red,yellow,lime,cyan,blue,magenta,red)]"
+                    title="Custom colour"
+                  >
+                    <input
+                      class="absolute inset-0 cursor-pointer opacity-0"
+                      oninput={(e) => {
+                        const value = e.currentTarget.value
+                        clearTimeout(colorTimer)
+                        colorTimer = setTimeout(
+                          () => update({ rgb: fromHex(value) }),
+                          250,
+                        )
+                      }}
+                      type="color"
+                      value={toHex(lighting.rgb)}
+                    />
+                  </label>
+                  <span class="ml-1 readout text-xs text-muted-foreground">
+                    {toHex(lighting.rgb).toUpperCase()}
+                  </span>
+                </div>
+              </div>
+            {/if}
+          {/if}
+        {:else if lighting?.mode === 0}
+          <p class="text-sm text-muted-foreground">Lighting is off.</p>
+        {/if}
+        <p class="text-xs text-muted-foreground">
+          Music and screen-colour sync effects are not available in this app.
+        </p>
+      </FixedScrollArea>
+    </div>
+  </KeyboardEditor.Pane>
+</KeyboardEditor.Root>

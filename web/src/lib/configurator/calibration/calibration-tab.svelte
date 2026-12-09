@@ -17,22 +17,12 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import * as KeyboardEditor from "$lib/components/keyboard-editor"
   import type { WithoutChildren } from "$lib/utils"
   import type { ComponentProps } from "svelte"
-  import { globalStateContext } from "../context.svelte"
-  import { liveTravelQueryContext } from "../queries/live-travel-query.svelte"
   import CalibrationKeyboard from "./calibration-keyboard.svelte"
   import CalibrationMenu from "./calibration-menu.svelte"
 
   const {
     ...props
   }: WithoutChildren<ComponentProps<typeof KeyboardEditor.Root>> = $props()
-
-  const { tab } = $derived(globalStateContext.get())
-  const liveTravelQuery = liveTravelQueryContext.get()
-
-  // Poll live key travel only while this tab is open.
-  $effect(() => {
-    liveTravelQuery.enabled = tab === "calibration"
-  })
 </script>
 
 <KeyboardEditor.Root {...props}>

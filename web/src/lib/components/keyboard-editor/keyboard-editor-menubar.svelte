@@ -25,7 +25,13 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   }: HTMLAttributes<HTMLElement> = $props()
 </script>
 
-<header class={cn("flex h-14 shrink-0 items-center", className)} {...props}>
+<header
+  class={cn(
+    "flex h-14 shrink-0 items-center border-t bg-card/70 backdrop-blur",
+    className,
+  )}
+  {...props}
+>
   <KeyboardEditorContainer class="flex items-center justify-between gap-4 px-4">
     {@render children?.()}
   </KeyboardEditorContainer>
