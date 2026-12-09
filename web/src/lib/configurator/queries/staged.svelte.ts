@@ -144,17 +144,14 @@ export class Staged<T> {
   }
 
   /**
-   * Show the keyboard's values again. If the last read failed, `base` may be
-   * out of date: read again, and keep the edit pending until that works.
+   * Show the keyboard's values again, read fresh. If that read fails the
+   * edit stays pending.
    */
   async discard() {
     const { base } = this
     if (base === undefined) return
-    if (!this.unverified && this.resource.error === undefined) {
-      this.resource.mutate(base)
-      this.base = undefined
-      return
-    }
+    // read the keyboard rather than restoring the snapshot: it may have
+    // changed meanwhile (e.g. a lighting shortcut on the keyboard)
     this.reloading = true
     try {
       await this.resource.refetch()
@@ -209,7 +206,7 @@ export class Staged<T> {
     // holds another profile, so nothing of this edit may be carried over
     if (generation !== this.#generation) {
       if (failed) throw writeError
-      return count
+      return 0 // not verified, so not counted as applied
     }
     const fresh = this.resource.current
     if (this.resource.error !== undefined || fresh === undefined) {
@@ -223,15 +220,20 @@ export class Staged<T> {
     }
     // a profile switch on the keyboard that the poll hasn't seen yet: the
     // values read back are another profile's, so they prove nothing
-    if (
-      this.options.perProfile &&
-      this.profiles &&
-      (await this.profiles.keyboard()) !== profile
-    ) {
-      this.resource.mutate(next)
-      throw new Error(
-        `${this.options.label}: the keyboard switched profile during Apply; nothing more was checked.`,
-      )
+    if (this.options.perProfile && this.profiles) {
+      let same = false
+      try {
+        same = (await this.profiles.keyboard()) === profile
+      } catch {
+        // can't tell which profile was read: as good as no read-back
+      }
+      if (!same) {
+        this.resource.mutate(next)
+        this.unverified = true
+        throw new Error(
+          `${this.options.label}: could not confirm the keyboard stayed on the same profile, so the changes are unverified. Press Apply again, or Discard to read it again.`,
+        )
+      }
     }
     this.unverified = false
     if (!sameValue(fresh, base)) this.options.after?.()

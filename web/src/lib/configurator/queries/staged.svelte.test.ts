@@ -289,7 +289,7 @@ describe("Staged profile check", () => {
       }),
     )
     staged.stage(() => 5)
-    await expect(pending.apply()).rejects.toThrow(/switched profile/)
+    await expect(pending.apply()).rejects.toThrow(/same profile/)
     // not cleared by the matching value of the other profile
     expect(pending.dirty).toBe(true)
   })
