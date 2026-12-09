@@ -23,7 +23,12 @@ import { keyboardContext } from "$lib/keyboard"
 import { Context, resource, type ResourceReturn } from "runed"
 import { toast } from "svelte-sonner"
 import { globalStateContext } from "../context.svelte"
-import { describeLighting, describeOptions, describeSleep } from "./changes"
+import {
+  describeLighting,
+  describeOptions,
+  describeSleep,
+  mergeLighting,
+} from "./changes"
 import { keymapQueryContext } from "./keymap-query.svelte"
 import { pendingChangesContext, rebase, Staged } from "./staged.svelte"
 
@@ -65,11 +70,16 @@ export class SettingsQuery {
         describe: describeLighting,
         // the whole effect is one write: only the reviewed edits go on top
         // of what the keyboard has now (it may have changed on the keyboard)
-        write: async (base, next) =>
-          this.#keyboard.setLighting(
-            rebase(base, await this.#keyboard.getLighting(), next),
-            this.#profile,
-          ),
+        merge: mergeLighting,
+        write: async (base, next) => {
+          // the profile these edits belong to, before anything is awaited
+          const profile = this.#profile
+          const fresh = await this.#keyboard.getLighting()
+          await this.#keyboard.setLighting(
+            mergeLighting(base, fresh, next),
+            profile,
+          )
+        },
       }),
     )
     this.stagedSleep = pending.register(

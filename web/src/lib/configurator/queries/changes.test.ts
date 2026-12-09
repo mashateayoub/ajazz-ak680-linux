@@ -7,8 +7,11 @@ import {
   describeTravel,
   keyList,
   keymapWrites,
+  mergeLighting,
+  mergeTravel,
   travelWrites,
 } from "./changes"
+import { sameValue } from "./staged.svelte"
 
 const key = (patch: Partial<KeyTravel> = {}): KeyTravel => ({
   actuation: 120,
@@ -107,5 +110,39 @@ describe("describeLighting", () => {
     expect(
       describeLighting(base, { ...base, mode: 2, rgb: [0, 96, 255] }),
     ).toEqual(["Effect: Static → Breathing", "Colour: #FF0000 → #0060FF"])
+  })
+})
+
+describe("merges", () => {
+  it("merges only the Rapid Trigger bit of the mode byte", () => {
+    const base = [key({ mode: 2 })]
+    const next = [key({ mode: 2 | RAPID_TRIGGER })]
+    // the key's own mode changed on the keyboard meanwhile
+    const fresh = [key({ mode: 3 })]
+    expect(mergeTravel(base, fresh, next)[0].mode).toBe(3 | RAPID_TRIGGER)
+    expect(mergeTravel(base, [key({ mode: 3 })], base)[0].mode).toBe(3)
+  })
+
+  it("treats the colour as one value", () => {
+    const l = {
+      mode: 1,
+      brightness: 4,
+      speed: 2,
+      option: 0,
+      rainbow: false,
+      rgb: [255, 0, 0] as [number, number, number],
+    }
+    const blue = { ...l, rgb: [0, 0, 255] as [number, number, number] }
+    const green = { ...l, rgb: [0, 255, 0] as [number, number, number] }
+    expect(mergeLighting(l, green, blue).rgb).toEqual([0, 0, 255])
+    expect(mergeLighting(l, green, { ...l, brightness: 2 })).toEqual({
+      ...green,
+      brightness: 2,
+    })
+  })
+
+  it("compares values regardless of property order", () => {
+    expect(sameValue({ a: 1, b: 2 }, { b: 2, a: 1 })).toBe(true)
+    expect(sameValue([{ a: 1 }], [{ a: 2 }])).toBe(false)
   })
 })

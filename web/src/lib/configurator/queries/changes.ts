@@ -26,6 +26,7 @@ import {
   type SleepTimes,
 } from "$lib/ajazz/protocol"
 import { displayTravel } from "$lib/distance"
+import { rebase, sameValue } from "./staged.svelte"
 
 export type KeyName = (key: number) => string
 
@@ -223,4 +224,36 @@ export function describeOptions(base: KeyboardOptions, next: KeyboardOptions) {
   if (base.rtStability !== next.rtStability)
     lines.push(`RT stability: ${base.rtStability} → ${next.rtStability}`)
   return lines
+}
+
+// ---- three-way merges -------------------------------------------------------
+
+/** Per key: the values the user edited on top of `fresh`; only the Rapid
+ * Trigger bit of the mode byte is the user's, the other bits stay `fresh`'s. */
+export function mergeTravel(
+  base: KeyTravel[],
+  fresh: KeyTravel[],
+  next: KeyTravel[],
+): KeyTravel[] {
+  return fresh.map((f, i) => {
+    const b = base[i]
+    const n = next[i]
+    if (!b || !n) return f
+    const merged = rebase(b, f, n)
+    const rtEdited = rt(b) !== rt(n)
+    return {
+      ...merged,
+      mode: rtEdited
+        ? (f.mode & ~RAPID_TRIGGER) | (n.mode & RAPID_TRIGGER)
+        : f.mode,
+    }
+  })
+}
+
+/** Lighting field by field, but the colour is one value, not three. */
+export function mergeLighting(base: Lighting, fresh: Lighting, next: Lighting) {
+  return {
+    ...rebase(base, fresh, next),
+    rgb: sameValue(base.rgb, next.rgb) ? fresh.rgb : next.rgb,
+  }
 }

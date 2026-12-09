@@ -16,8 +16,18 @@
 import { Context, type ResourceReturn } from "runed"
 import { toast } from "svelte-sonner"
 
-const sameValue = (a: unknown, b: unknown) =>
-  JSON.stringify(a) === JSON.stringify(b)
+/** JSON with object keys sorted, so property order doesn't matter. */
+const canonical = (v: unknown): string =>
+  JSON.stringify(v, (_, x) =>
+    x && typeof x === "object" && !Array.isArray(x)
+      ? Object.fromEntries(
+          Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1)),
+        )
+      : x,
+  )
+
+export const sameValue = (a: unknown, b: unknown) =>
+  canonical(a) === canonical(b)
 
 /**
  * Three-way merge: the edits from `base` to `next`, on top of `fresh` (what
@@ -68,10 +78,12 @@ export type StagedOptions<T> = {
   /** Run after a successful write (e.g. refetch data that depends on it). */
   after?: () => void
   /**
-   * After a failed write: may the edits that did not land be kept on top of
-   * the values read back? (No if they would now target something else.)
+   * After a write: may edits that did not land be kept on top of the values
+   * read back? (No if they would now target something else.)
    */
   canRebase?: () => boolean
+  /** Three-way merge for this setting (default: `rebase`, field by field). */
+  merge?: (base: T, fresh: T, next: T) => T
 }
 
 /**
@@ -102,11 +114,9 @@ export class Staged<T> {
     readonly options: StagedOptions<T>,
   ) {}
 
-  /** The edited value differs from the keyboard's. */
+  /** There are reviewable changes (what the Apply bar counts). */
   get dirty() {
-    const { base } = this
-    const next = this.resource.current
-    return base !== undefined && next !== undefined && !sameValue(base, next)
+    return this.changes.length > 0
   }
 
   get changes(): string[] {
@@ -215,11 +225,12 @@ export class Staged<T> {
     }
     this.unverified = false
     if (!sameValue(fresh, base)) this.options.after?.()
-    if (failed && this.options.canRebase && !this.options.canRebase()) {
+    if (this.options.canRebase && !this.options.canRebase()) {
       this.base = undefined
-      throw writeError
+      if (failed) throw writeError
+      return count
     }
-    const merged = rebase(base, fresh, next)
+    const merged = (this.options.merge ?? rebase)(base, fresh, next)
     if (sameValue(fresh, merged)) {
       this.base = undefined
       if (failed) throw writeError
