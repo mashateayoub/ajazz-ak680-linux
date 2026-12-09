@@ -1,0 +1,276 @@
+<!--
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE. See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along with
+this program. If not, see <https://www.gnu.org/licenses/>.
+-->
+
+<script lang="ts">
+  import { DownloadIcon, UploadIcon } from "@lucide/svelte"
+  import type { KeyTravel } from "$lib/ajazz/device"
+  import { MATRIX_SIZE, RAPID_TRIGGER } from "$lib/ajazz/protocol"
+  import FixedScrollArea from "$lib/components/fixed-scroll-area.svelte"
+  import { Badge } from "$lib/components/ui/badge"
+  import { Button } from "$lib/components/ui/button"
+  import { keyboardContext, LAYER_BASE } from "$lib/keyboard"
+  import { isProtectedKeycode } from "$lib/keycodes"
+  import { cn, type WithoutChildren } from "$lib/utils"
+  import { toast } from "svelte-sonner"
+  import type { HTMLAttributes } from "svelte/elements"
+  import z from "zod"
+  import { keymapQueryContext } from "../queries/keymap-query.svelte"
+  import { profileQueryContext } from "../queries/profile-query.svelte"
+  import { settingsQueryContext } from "../queries/settings-query.svelte"
+  import { travelQueryContext } from "../queries/travel-query.svelte"
+
+  const {
+    class: className,
+    ...props
+  }: WithoutChildren<HTMLAttributes<HTMLDivElement>> = $props()
+
+  const keyboard = keyboardContext.get()
+  const { name, numProfiles } = keyboard.metadata
+
+  const profileQuery = profileQueryContext.get()
+  const keymapQuery = keymapQueryContext.get()
+  const travelQuery = travelQueryContext.get()
+  const settingsQuery = settingsQueryContext.get()
+  const { current: activeProfile } = $derived(profileQuery.profile)
+  let busy = $state(false)
+
+  const u8 = z.int().min(0).max(255)
+  const u16 = z.int().min(0).max(0xffff)
+  const profileFileSchema = z.object({
+    format: z.literal("ajazz-config-profile"),
+    version: z.literal(1),
+    keyboard: z.string(),
+    keymap: z.array(z.int().min(0).max(0xffffffff)).length(MATRIX_SIZE),
+    travel: z
+      .array(
+        z.object({
+          actuation: u16,
+          release: u16,
+          rtPress: u16,
+          rtRelease: u16,
+          deadZone: u16,
+          mode: u8,
+        }),
+      )
+      .length(MATRIX_SIZE),
+    lighting: z.object({
+      mode: u8,
+      brightness: u8,
+      speed: u8,
+      option: u8,
+      rainbow: z.boolean(),
+      rgb: z.tuple([u8, u8, u8]),
+    }),
+  })
+
+  async function exportActive() {
+    busy = true
+    try {
+      await profileQuery.locked(async () => {
+        // read everything from one profile and make sure it didn't change
+        const profile = await keyboard.getProfile()
+        const keymap = await keyboard.getKeymap({ profile })
+        const travel = await keyboard.getTravel()
+        const lighting = await keyboard.getLighting()
+        if ((await keyboard.getProfile()) !== profile) {
+          throw new Error("the keyboard switched profile while reading")
+        }
+        const data: z.infer<typeof profileFileSchema> = {
+          format: "ajazz-config-profile",
+          version: 1,
+          keyboard: name,
+          keymap: keymap[LAYER_BASE],
+          travel,
+          lighting,
+        }
+        const a = document.createElement("a")
+        a.href = URL.createObjectURL(
+          new Blob([JSON.stringify(data, null, 1)], {
+            type: "application/json",
+          }),
+        )
+        a.download = `${name}-profile-${profile + 1}.json`
+        a.click()
+        URL.revokeObjectURL(a.href)
+      })
+    } catch (err) {
+      toast.error(`Export failed: ${err}`)
+    } finally {
+      busy = false
+    }
+  }
+
+  /**
+   * Values must fit the keyboard's real travel (0.01 mm units) on every
+   * physical key; unused matrix slots keep whatever the export contained.
+   */
+  function invalidTravel(travel: KeyTravel[]): string | null {
+    const lim = keyboard.metadata.travel
+    const mm = (v: number) => Math.round(v * 100)
+    const ranges: [keyof KeyTravel, number, number][] = [
+      ["actuation", 1, mm(lim.max)],
+      ["release", 1, mm(lim.max)],
+      ["rtPress", 1, mm(lim.rtMax)],
+      ["rtRelease", 1, mm(lim.rtMax)],
+      ["deadZone", 0, mm(lim.deadZoneMax)],
+    ]
+    for (const { key } of keyboard.metadata.layout.keymap.flat()) {
+      for (const [field, lo, hi] of ranges) {
+        const v = travel[key][field]
+        if (v < lo || v > hi) {
+          const name = keyboard.metadata.keyNames[String(key)] ?? `key ${key}`
+          return `the file has ${field} = ${(v / 100).toFixed(2)} mm on ${name} (allowed ${(lo / 100).toFixed(2)}–${(hi / 100).toFixed(2)} mm); nothing was written`
+        }
+      }
+    }
+    return null
+  }
+
+  function importActive() {
+    const input = document.createElement("input")
+    input.type = "file"
+    input.accept = "application/json,.json"
+    input.onchange = async () => {
+      const file = input.files?.[0]
+      if (!file) return
+      busy = true
+      const profile = activeProfile ?? 0
+      let wrote = false
+      let kept = 0
+      try {
+        const data = profileFileSchema.parse(JSON.parse(await file.text()))
+        const bad = invalidTravel(data.travel)
+        if (bad) throw new Error(bad)
+        await profileQuery.locked(async () => {
+          // everything goes to the profile that was active when import started
+          const ensureProfile = async () => {
+            if ((await keyboard.getProfile()) !== profile) {
+              throw new Error("the keyboard switched profile")
+            }
+          }
+          await ensureProfile()
+          const current = await keyboard.getKeymap({ profile })
+          for (const [key, keycode] of data.keymap.entries()) {
+            if (current[LAYER_BASE][key] === keycode) continue
+            // never overwrite bindings made in the official app (macros, …),
+            // and never write ones this app cannot edit
+            if (
+              isProtectedKeycode(current[LAYER_BASE][key]) ||
+              isProtectedKeycode(keycode)
+            ) {
+              kept++
+              continue
+            }
+            await keyboard.setKey({ profile, layer: LAYER_BASE, key, keycode })
+            wrote = true
+          }
+          // Advanced modes (DKS, mod-tap, toggle, snap) depend on settings the
+          // file doesn't carry: keep the destination's mode, take only the
+          // Rapid Trigger bit from the file.
+          const currentTravel = await keyboard.getTravel()
+          const travel = data.travel.map((t, i) => ({
+            ...t,
+            mode:
+              (currentTravel[i].mode & ~RAPID_TRIGGER) |
+              (t.mode & RAPID_TRIGGER),
+          }))
+          await keyboard.restoreTravel(travel, profile)
+          wrote = true
+          await ensureProfile()
+          await keyboard.setLighting(data.lighting, profile)
+        })
+        toast.success(
+          `Imported into profile ${profile + 1}.` +
+            (kept
+              ? ` ${kept} special key binding(s) were kept as they were.`
+              : ""),
+        )
+      } catch (err) {
+        if (err instanceof z.ZodError || err instanceof SyntaxError) {
+          toast.error("This file is not a profile exported by this app.")
+        } else {
+          toast.error(
+            `Import stopped: ${err}.` +
+              (wrote
+                ? " Some settings were already written to the keyboard."
+                : ""),
+          )
+        }
+      } finally {
+        busy = false
+        keymapQuery.keymap.refetch()
+        travelQuery.travel.refetch()
+        settingsQuery.lighting.refetch()
+      }
+    }
+    input.click()
+  }
+</script>
+
+<div
+  class={cn("mx-auto flex size-full max-w-3xl flex-col", className)}
+  {...props}
+>
+  <FixedScrollArea class="flex flex-col gap-4 p-4">
+    <div class="grid shrink-0">
+      <span class="font-semibold">Profiles</span>
+      <span class="text-sm text-muted-foreground">
+        The keyboard stores {numProfiles} profiles, each with its own keymap, key
+        travel and lighting. Only the active profile can be edited.
+      </span>
+    </div>
+    <div class="grid grid-cols-2 gap-4">
+      {#each { length: numProfiles }, profile (profile)}
+        <div
+          class="flex items-center gap-4 rounded-lg border bg-card p-4 text-card-foreground shadow-sm"
+        >
+          <div class="grid flex-1 truncate font-semibold">
+            Profile {profile + 1}
+          </div>
+          {#if profile === activeProfile}
+            <Badge>Active</Badge>
+          {:else}
+            <Button
+              disabled={busy || activeProfile === undefined}
+              onclick={() => profileQuery.activate(profile)}
+              size="sm"
+              variant="outline"
+            >
+              Activate
+            </Button>
+          {/if}
+        </div>
+      {/each}
+    </div>
+    <div class="flex items-center gap-2">
+      <Button
+        disabled={busy}
+        onclick={exportActive}
+        size="sm"
+        variant="outline"
+      >
+        <DownloadIcon /> Export Active Profile
+      </Button>
+      <Button
+        disabled={busy}
+        onclick={importActive}
+        size="sm"
+        variant="outline"
+      >
+        <UploadIcon /> Import into Active Profile
+      </Button>
+    </div>
+  </FixedScrollArea>
+</div>

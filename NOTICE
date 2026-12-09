@@ -1,0 +1,10 @@
+ajazz-config / AJAZZ AK680 MAX Linux tools
+
+The web app in web/ is a modified version of hmkconf
+(https://github.com/peppapighs/hmkconf), Copyright its authors, licensed
+under the GNU General Public License v3.0 or later. This project as a whole
+is distributed under the same licence (see LICENSE).
+
+No AJAZZ files are included. The installers extract what they need (device
+table, keyboard layout, the official UI) from the user's own copy of the
+official AJAZZ driver. Not affiliated with or endorsed by AJAZZ.
