@@ -202,7 +202,13 @@ export class Staged<T> {
       return
     }
     const generation = this.#generation
-    await this.resource.refetch()
+    // no edits while reading: they would be replaced by the snapshot above
+    this.reloading = true
+    try {
+      await this.resource.refetch()
+    } finally {
+      this.reloading = false
+    }
     // resolved meanwhile (Discard, Apply or a profile switch): theirs wins
     if (generation !== this.#generation || this.base !== base) return
     const fresh = this.resource.current
@@ -412,8 +418,13 @@ export class PendingChanges {
   /** Everything is being reloaded from the keyboard (e.g. factory reset). */
   /** Read again every section whose last read failed (the keyboard woke up). */
   recover() {
+    // sections with edits are left to Apply / Discard, which read them again
     for (const s of this.#items)
-      if (s.resource.error !== undefined && !s.resource.loading)
+      if (
+        s.resource.error !== undefined &&
+        !s.resource.loading &&
+        s.base === undefined
+      )
         void s.refresh().catch(() => {})
   }
 

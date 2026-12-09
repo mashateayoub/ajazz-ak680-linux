@@ -245,7 +245,14 @@ function pick(devices: HIDDevice[]) {
  */
 export async function connect(
   onDisconnect: (k: Keyboard) => void,
-  { choose = false }: { choose?: boolean } = {},
+  {
+    choose = false,
+    hidDevice,
+  }: {
+    choose?: boolean
+    /** Connect to this device (already permitted) instead of picking one. */
+    hidDevice?: HIDDevice
+  } = {},
 ): Promise<Keyboard | null> {
   if (!("hid" in navigator)) {
     throw new Error(
@@ -257,7 +264,8 @@ export async function connect(
       "No keyboard description was built in (run tools/extract_layout.py).",
     )
   }
-  let hid = choose ? undefined : pick(await navigator.hid.getDevices())
+  let hid =
+    hidDevice ?? (choose ? undefined : pick(await navigator.hid.getDevices()))
   if (!hid) {
     const { dongle, wired } = productIds()
     const granted = await navigator.hid.requestDevice({

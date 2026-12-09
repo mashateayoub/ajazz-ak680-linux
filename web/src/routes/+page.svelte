@@ -56,30 +56,42 @@ this program. If not, see <https://www.gnu.org/licenses/>.
       if (!kind) return
       if (!keyboard) {
         // give the system a moment to finish setting the device up
-        setTimeout(() => void handleConnect(), PLUG_DELAY)
+        clearTimeout(plugTimer)
+        plugTimer = setTimeout(() => {
+          if (!keyboard) void handleConnect()
+        }, PLUG_DELAY)
       } else if (kind === "wired" && keyboard.wireless) {
         const current = keyboard
         toast.info("USB cable connected.", {
           action: {
             label: "Switch to USB",
-            onClick: () => void switchTo(current),
+            onClick: () => void switchTo(current, e.device),
           },
         })
       }
     }
     navigator.hid.addEventListener("connect", onHidConnect)
-    return () => navigator.hid.removeEventListener("connect", onHidConnect)
+    return () => {
+      clearTimeout(plugTimer)
+      navigator.hid.removeEventListener("connect", onHidConnect)
+    }
   })
+  let plugTimer: ReturnType<typeof setTimeout> | undefined
 
-  const switchTo = async (from: Keyboard) => {
+  const switchTo = async (from: Keyboard, to: HIDDevice) => {
     if (keyboard !== from) return
+    // unplugged again meanwhile: stay on the dongle
+    if (!(await navigator.hid.getDevices()).includes(to)) {
+      toast.info("The USB cable is no longer connected.")
+      return
+    }
     // the configurator asks before leaving with unapplied changes
     if (!confirmLeave()) return
     await from.disconnect()
-    await handleConnect()
+    await handleConnect(false, to)
   }
 
-  const handleConnect = async (choose = false) => {
+  const handleConnect = async (choose = false, device?: HIDDevice) => {
     if (connecting) return
     connecting = true
     try {
@@ -88,7 +100,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
           toast.success(`${name} disconnected.`)
           keyboard = null
         },
-        { choose },
+        { choose, hidDevice: device },
       )
       if (keyboard) {
         toast.success(

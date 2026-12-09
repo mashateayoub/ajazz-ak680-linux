@@ -55,7 +55,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   setConfiguratorStateContext()
   setConfiguratorQueryContext()
   // above the responsive layout: a relayout must not lose a running calibration
-  calibrationStateContext.set(new CalibrationState())
+  const calibration = calibrationStateContext.set(new CalibrationState())
 
   // stop background polling when the keyboard disconnects / the page changes
   const profileQuery = profileQueryContext.get()
@@ -85,6 +85,10 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   })
 
   canLeave = () => {
+    if (calibration.step !== "idle") {
+      toast.info("Finish the calibration first.")
+      return false
+    }
     if (!pending.dirty && !pending.busy) return true
     toast.info("Apply or discard your pending changes first.")
     return false
