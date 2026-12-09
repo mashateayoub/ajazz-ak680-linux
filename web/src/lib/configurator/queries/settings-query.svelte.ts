@@ -105,8 +105,9 @@ export class SettingsQuery {
           this.#keyboard.setKeyboardOptions(
             rebase(base, await this.#keyboard.getKeyboardOptions(), next),
           ),
-        // the Fn layer shown in Remap depends on the OS mode / Fn index
-        after: () => this.#keymapQuery.keymap.refetch(),
+        // the Fn layer shown in Remap depends on the OS mode / Fn index;
+        // re-read it without losing remaps that are still pending
+        after: () => void this.#keymapQuery.staged.refresh(),
       }),
     )
   }

@@ -103,6 +103,19 @@ export class Staged<T> {
   unverified = $state(false)
   /** Bumped when the edit is dropped (profile switch), to stop recovery. */
   #generation = 0
+  /** Discard, refresh and Apply of this section, one at a time. */
+  #reads: Promise<unknown> | undefined
+  #serial<R>(fn: () => Promise<R>): Promise<R> {
+    // start at once when idle, so the call sees the state it was made in
+    const run = this.#reads ? this.#reads.then(fn, fn) : fn()
+    const settled: Promise<unknown> = run
+      .catch(() => {})
+      .finally(() => {
+        if (this.#reads === settled) this.#reads = undefined
+      })
+    this.#reads = settled
+    return run
+  }
   /** Set by PendingChanges: the app's profile and the keyboard's, for checks. */
   profiles?: { app: () => number; keyboard: () => Promise<number> }
 
@@ -147,7 +160,11 @@ export class Staged<T> {
    * Show the keyboard's values again, read fresh. If that read fails the
    * edit stays pending.
    */
-  async discard() {
+  discard(): Promise<void> {
+    return this.#serial(() => this.#discard())
+  }
+
+  async #discard() {
     const { base } = this
     if (base === undefined) return
     // read the keyboard rather than restoring the snapshot: it may have
@@ -169,6 +186,35 @@ export class Staged<T> {
     }
   }
 
+  /**
+   * Read the keyboard again because something it depends on changed, keeping
+   * any pending edit on top of what is read. If the read fails the edit stays.
+   */
+  refresh(): Promise<void> {
+    return this.#serial(() => this.#refresh())
+  }
+
+  async #refresh() {
+    const { base } = this
+    const next = this.resource.current
+    if (base === undefined || next === undefined) {
+      await this.resource.refetch()
+      return
+    }
+    const generation = this.#generation
+    await this.resource.refetch()
+    // resolved meanwhile (Discard, Apply or a profile switch): theirs wins
+    if (generation !== this.#generation || this.base !== base) return
+    const fresh = this.resource.current
+    if (this.resource.error !== undefined || fresh === undefined) {
+      this.resource.mutate(next)
+      return
+    }
+    const merged = (this.options.merge ?? rebase)(base, fresh, next)
+    this.resource.mutate(merged)
+    this.base = sameValue(fresh, merged) ? undefined : fresh
+  }
+
   /** Drop the pending edit without touching the resource (it is being reloaded). */
   forget() {
     this.base = undefined
@@ -186,7 +232,11 @@ export class Staged<T> {
    * - The read-back fails: the keyboard's state is unknown, the edit stays
    *   pending and unverified until a read succeeds.
    */
-  async apply(): Promise<number> {
+  apply(): Promise<number> {
+    return this.#serial(() => this.#apply())
+  }
+
+  async #apply(): Promise<number> {
     const { base } = this
     const next = this.resource.current
     if (base === undefined || next === undefined) return 0
@@ -226,6 +276,11 @@ export class Staged<T> {
         same = (await this.profiles.keyboard()) === profile
       } catch {
         // can't tell which profile was read: as good as no read-back
+      }
+      // dropped while the profile was checked: leave the reloaded state alone
+      if (generation !== this.#generation) {
+        if (failed) throw writeError
+        return 0
       }
       if (!same) {
         this.resource.mutate(next)

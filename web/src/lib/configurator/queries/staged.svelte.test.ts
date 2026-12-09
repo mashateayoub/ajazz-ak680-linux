@@ -293,6 +293,73 @@ describe("Staged profile check", () => {
     // not cleared by the matching value of the other profile
     expect(pending.dirty).toBe(true)
   })
+
+  it("leaves a section usable when the profile switches during the check", async () => {
+    const keyboard = { value: 1 }
+    const resource = fakeResource(keyboard)
+    const pending = new PendingChanges({
+      app: () => 0,
+      keyboard: async () => {
+        // the poll sees the switch while Apply is checking the profile
+        keyboard.value = 7
+        await resource.refetch()
+        pending.forgetProfile()
+        return 1
+      },
+    })
+    const staged = pending.register(
+      new Staged(resource, {
+        label: "Lighting",
+        perProfile: true,
+        describe: (a, b) => [`${a} → ${b}`],
+        write: async () => {},
+      }),
+    )
+    staged.stage(() => 5)
+    await pending.apply()
+    expect(resource.current).toBe(7)
+    expect(staged.unverified).toBe(false)
+    expect(pending.dirty).toBe(false)
+    expect(staged.stage(() => 3)).toBe(true)
+  })
+})
+
+describe("Staged refresh", () => {
+  it("keeps the pending edit on top of the values read again", async () => {
+    const keyboard = { value: { a: 1, b: 1 } }
+    const resource = fakeResource(keyboard)
+    const staged = new Staged(resource, {
+      label: "Remap",
+      perProfile: true,
+      describe: (x, y) =>
+        JSON.stringify(x) === JSON.stringify(y) ? [] : ["changed"],
+      write: async () => {},
+    })
+    staged.stage((v) => ({ ...v, a: 5 }))
+    keyboard.value = { a: 1, b: 9 }
+    await staged.refresh()
+    expect(resource.current).toEqual({ a: 5, b: 9 })
+    expect(staged.base).toEqual({ a: 1, b: 9 })
+  })
+
+  it("keeps the pending edit when the read fails", async () => {
+    const { staged, keyboard, resource } = setup()
+    staged.stage(() => 5)
+    keyboard.readFails = true
+    await staged.refresh()
+    expect(resource.current).toBe(5)
+    expect(staged.dirty).toBe(true)
+  })
+
+  it("does not bring back an edit that was discarded meanwhile", async () => {
+    const { staged, resource } = setup()
+    staged.stage(() => 5)
+    const refreshing = staged.refresh()
+    await staged.discard()
+    await refreshing
+    expect(resource.current).toBe(1)
+    expect(staged.dirty).toBe(false)
+  })
 })
 
 describe("rebase", () => {
