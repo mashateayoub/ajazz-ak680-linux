@@ -30,6 +30,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import { setConfiguratorQueryContext } from "./queries"
   import { liveTravelQueryContext } from "./queries/live-travel-query.svelte"
   import { profileQueryContext } from "./queries/profile-query.svelte"
+  import { pendingChangesContext } from "./queries/staged.svelte"
 
   const { keyboard }: { keyboard: Keyboard } = $props()
 
@@ -59,11 +60,20 @@ this program. If not, see <https://www.gnu.org/licenses/>.
       (globalState.tab === "performance" && performanceState.live)
   })
 
+  // closing or reloading the page would lose staged edits (here, not in
+  // the header, so it also works while the window is too small)
+  const pending = pendingChangesContext.get()
+  const onBeforeUnload = (ev: BeforeUnloadEvent) => {
+    if (pending.dirty) ev.preventDefault()
+  }
+
   onDestroy(() => {
     profileQuery.dispose()
     liveTravelQuery.dispose()
   })
 </script>
+
+<svelte:window onbeforeunload={onBeforeUnload} />
 
 <ConfiguratorLayout>
   {#await profilesTab then { default: ProfilesTab }}

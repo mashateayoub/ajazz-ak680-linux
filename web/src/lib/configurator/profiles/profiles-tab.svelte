@@ -140,7 +140,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   }
 
   function importActive() {
-    if (pending.dirty) {
+    if (pending.dirty || pending.busy) {
       toast.info("Apply or discard your pending changes before importing.")
       return
     }
@@ -151,7 +151,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
       const file = input.files?.[0]
       if (!file) return
       // edits staged while the file picker was open
-      if (pending.dirty) {
+      if (pending.dirty || pending.busy) {
         toast.info("Apply or discard your pending changes before importing.")
         return
       }

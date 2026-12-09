@@ -19,6 +19,41 @@ import { toast } from "svelte-sonner"
 const sameValue = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b)
 
+/**
+ * Three-way merge: the edits from `base` to `next`, on top of `fresh` (what
+ * the keyboard holds now). Parts the user didn't edit take `fresh`.
+ */
+export function rebase<T>(base: T, fresh: T, next: T): T {
+  if (sameValue(next, base)) return fresh
+  if (
+    Array.isArray(base) &&
+    Array.isArray(fresh) &&
+    Array.isArray(next) &&
+    base.length === next.length &&
+    fresh.length === next.length
+  )
+    return next.map((v, i) => rebase(base[i], fresh[i], v)) as T
+  if (
+    base &&
+    fresh &&
+    next &&
+    typeof base === "object" &&
+    typeof fresh === "object" &&
+    typeof next === "object" &&
+    !Array.isArray(next)
+  ) {
+    const out = { ...fresh } as Record<string, unknown>
+    for (const k of Object.keys(next))
+      out[k] = rebase(
+        (base as Record<string, unknown>)[k],
+        (fresh as Record<string, unknown>)[k],
+        (next as Record<string, unknown>)[k],
+      )
+    return out as T
+  }
+  return next
+}
+
 export type StagedOptions<T> = {
   /** Lets other sections look this one up (`PendingChanges.find`). */
   id?: string
@@ -84,7 +119,14 @@ export class Staged<T> {
 
   /** Show the keyboard's values again. */
   discard() {
-    if (this.base !== undefined) this.resource.mutate(this.base)
+    if (this.base === undefined) return
+    if (this.resource.error !== undefined) {
+      // the last read failed, so `base` may be out of date: read it again
+      this.base = undefined
+      void this.resource.refetch()
+      return
+    }
+    this.resource.mutate(this.base)
     this.base = undefined
   }
 
@@ -95,24 +137,44 @@ export class Staged<T> {
 
   /**
    * Write the pending edit, then reload the resource so it shows what is
-   * really on the keyboard. If that read fails the keyboard's value is
-   * unknown: the edit stays pending (and on screen) so it can be applied
-   * again. Returns the number of changes written.
+   * really on the keyboard. Returns the number of changes written.
+   *
+   * - A write fails part-way (several commands): edits that did not land
+   *   stay pending, on top of the values read back.
+   * - The read-back fails: the keyboard's state is unknown, so the edit
+   *   stays pending and Apply reports it as unverified.
    */
   async apply(): Promise<number> {
     const { base } = this
     const next = this.resource.current
     if (base === undefined || next === undefined) return 0
     const count = this.changes.length
-    let wrote = false
+    let writeError: unknown
+    let failed = false
     try {
       await this.options.write(base, next)
-      wrote = true
-    } finally {
-      await this.resource.refetch()
-      if (this.resource.error === undefined) this.base = undefined
+    } catch (err) {
+      writeError = err
+      failed = true
     }
-    if (wrote) this.options.after?.()
+    await this.resource.refetch()
+    const fresh = this.resource.current
+    if (this.resource.error !== undefined || fresh === undefined) {
+      this.resource.mutate(next)
+      throw failed
+        ? writeError
+        : new Error(
+            `${this.options.label}: written, but the keyboard did not answer the read-back, so it is unverified. Press Apply again once it is awake.`,
+          )
+    }
+    if (failed) {
+      const merged = rebase(base, fresh, next)
+      this.resource.mutate(merged)
+      this.base = sameValue(fresh, merged) ? undefined : fresh
+      throw writeError
+    }
+    this.base = undefined
+    this.options.after?.()
     return count
   }
 }
@@ -130,17 +192,27 @@ export class PendingChanges {
       this.applying
         ? "Wait until the changes have been applied."
         : this.#holds > 0
-          ? "Wait until the import or reset has finished."
+          ? "Wait until the profile switch, import or reset has finished."
           : null
     return staged
+  }
+
+  /** Apply, import or reset running. */
+  get busy() {
+    return this.applying || this.#holds > 0
   }
 
   find<T>(id: string): Staged<T> | undefined {
     return this.#items.find((s) => s.options.id === id) as Staged<T> | undefined
   }
 
-  /** Run `fn` with staging blocked (it writes and reloads by itself). */
+  /**
+   * Run `fn` with staging and Apply blocked (it writes and reloads by
+   * itself). Throws if an Apply is running.
+   */
   async hold<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.applying)
+      throw new Error("Wait until the changes have been applied.")
     this.#holds++
     try {
       return await fn()
@@ -174,7 +246,7 @@ export class PendingChanges {
   async apply(): Promise<{ applied: number; total: number }> {
     const total = this.count
     let applied = 0
-    if (this.applying) return { applied, total }
+    if (this.busy) return { applied, total }
     this.applying = true
     try {
       for (const s of this.#items) if (s.dirty) applied += await s.apply()

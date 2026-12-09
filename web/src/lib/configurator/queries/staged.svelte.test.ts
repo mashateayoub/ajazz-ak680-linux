@@ -1,6 +1,6 @@
 import type { ResourceReturn } from "runed"
 import { describe, expect, it } from "vitest"
-import { PendingChanges, Staged } from "./staged.svelte"
+import { PendingChanges, rebase, Staged } from "./staged.svelte"
 
 /** Minimal stand-in for a runed resource holding the keyboard's value. */
 function fakeResource<T>(keyboard: { value: T; readFails?: boolean }) {
@@ -82,7 +82,7 @@ describe("Staged", () => {
     expect(pending.dirty).toBe(false)
   })
 
-  it("reloads the keyboard's value when a write fails", async () => {
+  it("keeps the edit pending when the write fails", async () => {
     const keyboard = { value: 1 }
     const resource = fakeResource(keyboard)
     const pending = new PendingChanges()
@@ -98,15 +98,16 @@ describe("Staged", () => {
     )
     staged.stage(() => 5)
     await expect(pending.apply()).rejects.toThrow("asleep")
-    expect(resource.current).toBe(1)
-    expect(pending.dirty).toBe(false)
+    expect(resource.current).toBe(5)
+    expect(staged.base).toBe(1)
+    expect(pending.dirty).toBe(true)
   })
 
   it("keeps the edit pending when the keyboard can't be read back", async () => {
     const { staged, pending, keyboard, resource } = setup()
     staged.stage(() => 5)
     keyboard.readFails = true
-    await pending.apply()
+    await expect(pending.apply()).rejects.toThrow(/unverified/)
     expect(pending.dirty).toBe(true)
     expect(resource.current).toBe(5)
   })
@@ -118,5 +119,38 @@ describe("Staged", () => {
     })
     expect(pending.dirty).toBe(false)
     expect(staged.stage(() => 5)).toBe(true)
+  })
+
+  it("keeps edits that did not land when a write fails part-way", async () => {
+    const keyboard = { value: [1, 1, 1] }
+    const resource = fakeResource(keyboard)
+    const pending = new PendingChanges()
+    const staged = pending.register(
+      new Staged(resource, {
+        label: "Keys",
+        perProfile: true,
+        describe: () => ["x"],
+        write: async (_, next) => {
+          // the first key is written, then the keyboard stops answering
+          keyboard.value = [next[0], keyboard.value[1], keyboard.value[2]]
+          throw new Error("asleep")
+        },
+      }),
+    )
+    staged.stage(() => [5, 6, 1])
+    await expect(pending.apply()).rejects.toThrow("asleep")
+    expect(resource.current).toEqual([5, 6, 1])
+    expect(staged.base).toEqual([5, 1, 1])
+    expect(pending.dirty).toBe(true)
+  })
+})
+
+describe("rebase", () => {
+  it("puts the edits on top of the values read back", () => {
+    expect(rebase([1, 1, 1], [5, 2, 1], [1, 6, 1])).toEqual([5, 6, 1])
+    expect(rebase({ a: 1, b: 1 }, { a: 2, b: 3 }, { a: 1, b: 9 })).toEqual({
+      a: 2,
+      b: 9,
+    })
   })
 })

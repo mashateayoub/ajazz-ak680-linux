@@ -38,14 +38,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
       toast.error(`Not everything was applied: ${err}`)
     }
   }
-
-  // closing or reloading the page would lose the staged edits
-  const onBeforeUnload = (ev: BeforeUnloadEvent) => {
-    if (pending.dirty) ev.preventDefault()
-  }
 </script>
-
-<svelte:window onbeforeunload={onBeforeUnload} />
 
 {#if count > 0 || pending.applying}
   <div
@@ -94,7 +87,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
       </Popover.Content>
     </Popover.Root>
     <Button
-      disabled={pending.applying}
+      disabled={pending.busy}
       onclick={() => pending.discard()}
       size="sm"
       variant="ghost"
@@ -103,7 +96,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     </Button>
     <Button
       class="bg-signal text-black hover:bg-signal/85"
-      disabled={pending.applying}
+      disabled={pending.busy}
       onclick={apply}
       size="sm"
     >

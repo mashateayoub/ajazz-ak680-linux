@@ -120,22 +120,30 @@ export class ProfileQuery {
       toast.error("Wait until the import or export has finished.")
       return
     }
-    if (this.#pending.dirty) {
+    if (this.#pending.dirty || this.#pending.busy) {
       toast.info(
         "Apply or discard your pending changes before switching profile.",
       )
       return
     }
     try {
-      await this.#keyboard.setProfile(profile)
-      this.#globalState.setProfile(profile)
-      this.profile.mutate(profile)
+      // nothing can be staged against the old profile's values meanwhile;
+      // after the switch, edits wait until the new profile's data is loaded
+      await this.#pending.hold(async () => {
+        await this.#keyboard.setProfile(profile)
+        this.#globalState.setProfile(profile)
+        this.profile.mutate(profile)
+      })
     } catch (err) {
       toast.error(`Could not switch profile: ${err}`)
     }
   }
 
   async factoryReset() {
+    if (this.#pending.busy) {
+      toast.info("Wait until the changes have been applied.")
+      return
+    }
     // the keyboard's values change underneath any staged edit: drop them,
     // and stage nothing new until everything has been read again
     this.#pending.forgetAll()
