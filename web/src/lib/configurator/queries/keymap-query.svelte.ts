@@ -33,8 +33,8 @@ export class KeymapQuery {
 
   /** OS mode / Fn index of the loaded Fn layer. */
   #fn: FnContext | undefined
-  /** ... and of the layer the last Apply wrote to. */
-  #writeFn: FnContext | undefined
+  /** ... and of the layer the pending Fn edits were made for. */
+  #draftFn: FnContext | undefined
 
   /** Profile the loaded keymap belongs to (null while loading). */
   loadedProfile: number | null = $state(null)
@@ -70,30 +70,64 @@ export class KeymapQuery {
         // another Fn layer, they are dropped.
         merge: (base, fresh, next) => {
           const sameFn =
-            this.#fn?.os === this.#writeFn?.os &&
-            this.#fn?.fnIndex === this.#writeFn?.fnIndex
-          return fresh.map((row, layer) =>
-            layer === LAYER_BASE || sameFn
-              ? rebase(base[layer], row, next[layer])
-              : row,
-          )
+            this.#fn?.os === this.#draftFn?.os &&
+            this.#fn?.fnIndex === this.#draftFn?.fnIndex
+          // what stays pending is now made for the layer just read
+          this.#draftFn = this.#fn
+          return fresh.map((row, layer) => {
+            if (layer !== LAYER_BASE && !sameFn) return row
+            const merged = rebase(base[layer], row, next[layer])
+            // a binding made in the official app meanwhile is kept
+            return merged.map((keycode, key) =>
+              row[key] !== base[layer][key] && isProtectedKeycode(row[key])
+                ? row[key]
+                : keycode,
+            )
+          })
         },
         write: async (base, next) => {
           const profile = this.#profile
           const fn = this.#fn
-          this.#writeFn = fn
           if ((await this.#keyboard.getProfile()) !== profile)
             throw new Error(
               "The keyboard switched profile; nothing was written.",
             )
-          for (const c of keymapWrites(base, next)) {
+          const writes = keymapWrites(base, next)
+          // the official app may have bound a macro, lighting or connection
+          // key meanwhile: read the keys again and leave those alone
+          const now = await this.#keyboard.getKeymap({
+            profile,
+            fn,
+            keys: writes
+              .map((w) => w.key)
+              .filter((k, i, all) => all.indexOf(k) === i),
+          })
+          let kept = 0
+          for (const c of writes) {
             if (this.#profile !== profile)
               throw new Error("Profile changed during the update; stopped.")
+            const current = now[c.layer][c.key]
+            if (
+              current !== base[c.layer][c.key] &&
+              isProtectedKeycode(current)
+            ) {
+              kept++
+              continue
+            }
             await this.#keyboard.setKey({ ...c, profile, fn })
           }
+          if (kept > 0)
+            throw new Error(
+              `${kept} remapped key${kept === 1 ? " has" : "s have"} a new binding from the official app (macro, lighting or connection key); left unchanged.`,
+            )
         },
       }),
     )
+  }
+
+  /** A new draft is made for the Fn layer loaded now. */
+  #startDraft() {
+    if (this.staged.base === undefined) this.#draftFn = this.#fn
   }
 
   /** Staged edits include Fn-layer keys. */
@@ -143,6 +177,7 @@ export class KeymapQuery {
       )
       return false
     }
+    this.#startDraft()
     return this.staged.stage((current) => {
       const ret = current.map((row) => [...row])
       ret[layer][key] = keycode
@@ -163,6 +198,7 @@ export class KeymapQuery {
         !isProtectedKeycode(this.keymap.current?.[layer]?.[key] ?? 0),
     )
     if (changes.length === 0) return
+    this.#startDraft()
     this.staged.stage((current) => {
       const ret = current.map((row) => [...row])
       for (const { layer, key, keycode } of changes) ret[layer][key] = keycode

@@ -66,7 +66,8 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   // the header, so it also works while the window is too small)
   const pending = pendingChangesContext.get()
   const onBeforeUnload = (ev: BeforeUnloadEvent) => {
-    if (pending.dirty) ev.preventDefault()
+    // during Apply a draft may be briefly replaced by the values read back
+    if (pending.dirty || pending.busy) ev.preventDefault()
   }
 
   // in-app navigation (browser Back, links) doesn't unload the page

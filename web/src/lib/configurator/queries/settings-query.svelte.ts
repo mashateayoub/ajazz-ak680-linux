@@ -30,7 +30,12 @@ import {
   mergeLighting,
 } from "./changes"
 import { keymapQueryContext } from "./keymap-query.svelte"
-import { pendingChangesContext, rebase, Staged } from "./staged.svelte"
+import {
+  pendingChangesContext,
+  rebase,
+  sameValue,
+  Staged,
+} from "./staged.svelte"
 
 export class SettingsQuery {
   lighting: ResourceReturn<Lighting>
@@ -71,16 +76,23 @@ export class SettingsQuery {
           describeLighting(base, normalizeLighting(next)),
         // the whole effect is one write: only the reviewed edits go on top
         // of what the keyboard has now (it may have changed on the keyboard)
+        // normalized again: an effect changed on the keyboard may not store
+        // every staged field (e.g. Custom picture forces full brightness)
         merge: (base, fresh, next) =>
-          mergeLighting(base, fresh, normalizeLighting(next)),
+          normalizeLighting(
+            mergeLighting(base, fresh, normalizeLighting(next)),
+          ),
         write: async (base, next) => {
           // the profile these edits belong to, before anything is awaited
           const profile = this.#profile
           const fresh = await this.#keyboard.getLighting()
-          await this.#keyboard.setLighting(
-            mergeLighting(base, fresh, normalizeLighting(next)),
-            profile,
-          )
+          const merged = mergeLighting(base, fresh, normalizeLighting(next))
+          const stored = normalizeLighting(merged)
+          await this.#keyboard.setLighting(stored, profile)
+          if (!sameValue(stored, merged))
+            throw new Error(
+              "Lighting: the keyboard's effect was changed meanwhile and can't store every edit; the rest were applied.",
+            )
         },
       }),
     )
