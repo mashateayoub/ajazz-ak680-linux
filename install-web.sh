@@ -41,7 +41,7 @@ if [[ -z "${1:-}" ]]; then
     done
 fi
 WORK=""
-cleanup() { [[ -n "$WORK" ]] && rm -rf "$WORK"; }
+cleanup() { if [[ -n "$WORK" ]]; then rm -rf "$WORK"; fi; }
 trap cleanup EXIT
 if [[ -z "$bundle" ]]; then
     src="${1:-}"

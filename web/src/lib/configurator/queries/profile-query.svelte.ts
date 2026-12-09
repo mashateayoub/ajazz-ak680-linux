@@ -81,10 +81,14 @@ export class ProfileQuery {
     this.battery = resource(
       () => {},
       async () => {
+        let ms = 60_000
         try {
-          return await this.#keyboard.getBattery()
+          const b = await this.#keyboard.getBattery()
+          // no fresh reading yet (keyboard asleep): look again sooner
+          if (b === null || b.stale) ms = 10_000
+          return b
         } finally {
-          this.#later("battery", () => this.battery.refetch(), 60_000)
+          this.#later("battery", () => this.battery.refetch(), ms)
         }
       },
     )

@@ -67,8 +67,16 @@ this program. If not, see <https://www.gnu.org/licenses/>.
                 >
                 {#if battery}
                   <span
-                    class="flex items-center gap-1"
-                    aria-label="battery {battery.level}%"
+                    class={[
+                      "flex items-center gap-1",
+                      battery.stale && "opacity-50",
+                    ]}
+                    title={battery.stale
+                      ? "Last known level: the keyboard is asleep"
+                      : undefined}
+                    aria-label="battery {battery.level}%{battery.stale
+                      ? ', last known'
+                      : ''}"
                   >
                     <span
                       class="relative flex h-2.5 w-5 items-center rounded-[2px] border border-current p-px after:absolute after:-right-[3px] after:h-1 after:w-0.5 after:rounded-r-[1px] after:bg-current"

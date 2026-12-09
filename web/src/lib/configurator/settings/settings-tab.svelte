@@ -62,7 +62,12 @@ this program. If not, see <https://www.gnu.org/licenses/>.
           <div class="grid gap-1">
             <span class="text-xs text-muted-foreground">Battery</span>
             {#if battery}
-              <div class="flex items-center gap-3">
+              <div
+                class={[
+                  "flex items-center gap-3",
+                  battery.stale && "opacity-50",
+                ]}
+              >
                 <span class="readout text-3xl leading-none font-semibold"
                   >{battery.level}<span class="text-base text-muted-foreground"
                     >%</span
@@ -84,6 +89,11 @@ this program. If not, see <https://www.gnu.org/licenses/>.
                   {/each}
                 </span>
               </div>
+              {#if battery.stale}
+                <span class="text-xs text-muted-foreground"
+                  >Last known · keyboard asleep</span
+                >
+              {/if}
             {:else}
               <span class="readout text-3xl leading-none text-muted-foreground"
                 >—</span

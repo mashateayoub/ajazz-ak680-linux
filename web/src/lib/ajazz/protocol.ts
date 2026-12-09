@@ -156,7 +156,11 @@ export const decodeDeviceId = (r: Uint8Array) =>
  * status reply ([F7] r[1]), as in the vendor UI; there is no per-keyboard
  * battery command (130 answers 100 regardless of charge).
  */
-export type Battery = { level: number }
+export type Battery = {
+  level: number
+  /** last known level: the keyboard is asleep, the dongle has no reading */
+  stale?: boolean
+}
 
 export const getProfile = () => bit7([CMD.GET_PROFILE])
 export const decodeProfile = (r: Uint8Array) => r[1]

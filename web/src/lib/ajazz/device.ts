@@ -13,7 +13,12 @@
  * this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { DongleLink, type Link, type SerialLink } from "./link"
+import {
+  DongleLink,
+  type DongleStatus,
+  type Link,
+  type SerialLink,
+} from "./link"
 import * as P from "./protocol"
 
 /** Per-key magnetic switch settings, travel values in 0.01 mm. */
@@ -35,6 +40,16 @@ export const TRAVEL_SUBS = {
   deadZone: P.Sub.DEAD_ZONE,
   mode: P.Sub.KEY_MODE,
 } as const satisfies Record<keyof KeyTravel, number>
+
+/** Battery from one dongle status; `last` is the last fresh level, if any. */
+export function batteryFromStatus(
+  s: DongleStatus,
+  last: number | null,
+): P.Battery | null {
+  if (s.keyboardOnline && s.keyboardBattery > 0)
+    return { level: Math.min(100, s.keyboardBattery) }
+  return last === null ? null : { level: last, stale: true }
+}
 
 /**
  * High-level AK680 MAX API. All reads/writes go through one serial link, so
@@ -65,13 +80,20 @@ export class AjazzDevice {
     return P.decodeFirmwareVersion(await this.q(P.getFirmwareVersion()))
   }
 
-  /** Battery % from the dongle status, or null on a cable. */
+  private lastBattery: number | null = null
+
+  /**
+   * Battery % from the dongle status, or null on a cable or before the first
+   * real reading. While the keyboard sleeps (or has not woken up yet) the
+   * dongle answers 0: keep the last known level and mark it stale.
+   */
   async battery(): Promise<P.Battery | null> {
-    return this.link.batch(async (l) =>
-      l instanceof DongleLink
-        ? { level: (await l.readStatus()).keyboardBattery }
-        : null,
-    )
+    return this.link.batch(async (l) => {
+      if (!(l instanceof DongleLink)) return null
+      const b = batteryFromStatus(await l.readStatus(), this.lastBattery)
+      if (b && !b.stale) this.lastBattery = b.level
+      return b
+    })
   }
 
   async profile() {
