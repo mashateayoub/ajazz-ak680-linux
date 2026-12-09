@@ -55,7 +55,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
               <span class="truncate text-xs text-muted-foreground">
                 {demo ? "Demo" : wireless ? "2.4 GHz" : "USB"}
                 {#if battery}
-                  · {battery.level}%{battery.state === "charging" ? " ⚡" : ""}
+                  · {battery.level}%
                 {/if}
               </span>
             </div>

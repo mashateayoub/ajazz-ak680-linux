@@ -39,7 +39,6 @@ export const CMD = {
   SET_MAGNETISM_CALMAX: 30,
   SET_MAGNETISM_BY_ARR: 101,
   PREPARE: 0xfe,
-  GET_BATTERY: 130,
   GET_PROFILE: 132,
   GET_LEDPARAM: 135,
   GET_KBOPTION: 137,
@@ -152,15 +151,12 @@ export const decodeDeviceId = (r: Uint8Array) =>
     ? ((r[1] | (r[2] << 8) | (r[3] << 16) | (r[4] << 24)) & 0x7fffffff) >>> 0
     : -1
 
-export const getBattery = () => bit7([CMD.GET_BATTERY])
-export type Battery = {
-  level: number
-  state: "discharging" | "charging" | "full"
-}
-export const decodeBattery = (r: Uint8Array): Battery => ({
-  level: r[1],
-  state: r[2] === 1 ? "charging" : r[2] === 2 ? "full" : "discharging",
-})
+/**
+ * Battery level in %. On this keyboard it comes from the 2.4 GHz dongle's
+ * status reply ([F7] r[1]), as in the vendor UI; there is no per-keyboard
+ * battery command (130 answers 100 regardless of charge).
+ */
+export type Battery = { level: number }
 
 export const getProfile = () => bit7([CMD.GET_PROFILE])
 export const decodeProfile = (r: Uint8Array) => r[1]

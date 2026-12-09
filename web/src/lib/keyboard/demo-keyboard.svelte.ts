@@ -93,7 +93,7 @@ export class DemoKeyboard implements Keyboard {
     this.#profile = profile
   }
   async getBattery() {
-    return { level: 80, state: "discharging" as const }
+    return { level: 80 }
   }
 
   async getKeymap({ profile }: { profile: number }) {

@@ -182,7 +182,7 @@ checksum unless noted; byte 0 is the command, `SET` = n, `GET` = n | 0x80.
 | calibration | 28, 30 | rest: `[28,1]`, 2 s, `[28,0]`; full travel: `[30,1]`, press every key, `[30,0]` |
 | magnetism preset | 29 / 157 | `[29, preset (comfort, sensitive, gaming, custom), keyboardDisable, gamepadEnable]` |
 | per-key arrays | 101 / 229 | see below |
-| battery | – / 130 | `r[1]` %, `r[2]` 1 charging 2 full |
+| battery | dongle `[F7]` | `r[1]` % (the vendor UI uses this; command 130 always answers 100 on this keyboard) |
 | version | – / 143 | the `[0x8F]` reply; `u16_le(r[7..8])` |
 
 Keycodes are 4 bytes `[type, b1, b2, b3]`: type 0 keyboard (`b2` = HID
@@ -220,7 +220,7 @@ setting for with defaults; the web app instead reads the array, changes the
 selected keys and writes back only the pages that changed.
 
 Verified read-only on the AK680 MAX over the dongle (2026-12-08): device id
-2343, firmware 0x0315, profile, battery, options, lighting (custom picture 1:
+2343, firmware 0x0315, profile, battery (dongle `[F7]`, 51 % on 2026-12-09), options, lighting (custom picture 1:
 `87 0d 04 04 00 00 c8 c8`), sleep times, magnetism preset, single-key keymap
 and Fn reads, and the per-key arrays (actuation 0.10 mm, RT 0.01 mm, snap mode
 `0x87` on W/A/S/D).  Array replies are raw data without a header.

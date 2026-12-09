@@ -91,7 +91,7 @@ export class AjazzKeyboard implements Keyboard {
   }
 
   async getBattery() {
-    return this.wireless ? this.device.battery() : null
+    return this.device.battery()
   }
 
   async getKeymap({ profile, fn }: { profile: number; fn?: FnContext }) {

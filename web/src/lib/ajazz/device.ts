@@ -13,7 +13,7 @@
  * this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import type { Link, SerialLink } from "./link"
+import { DongleLink, type Link, type SerialLink } from "./link"
 import * as P from "./protocol"
 
 /** Per-key magnetic switch settings, travel values in 0.01 mm. */
@@ -65,8 +65,13 @@ export class AjazzDevice {
     return P.decodeFirmwareVersion(await this.q(P.getFirmwareVersion()))
   }
 
-  async battery() {
-    return P.decodeBattery(await this.q(P.getBattery()))
+  /** Battery % from the dongle status, or null on a cable. */
+  async battery(): Promise<P.Battery | null> {
+    return this.link.batch(async (l) =>
+      l instanceof DongleLink
+        ? { level: (await l.readStatus()).keyboardBattery }
+        : null,
+    )
   }
 
   async profile() {

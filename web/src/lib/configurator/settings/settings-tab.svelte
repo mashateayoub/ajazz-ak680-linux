@@ -59,7 +59,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
       <div class="grid text-sm">
         <span class="font-semibold">Battery</span>
         <span class="text-muted-foreground">
-          {battery.level}% ({battery.state})
+          {battery.level}%
         </span>
       </div>
     {/if}
