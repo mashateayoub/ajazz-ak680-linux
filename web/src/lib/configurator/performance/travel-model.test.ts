@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { simulate, type Thresholds } from "./travel-model"
+import { simulate, stepKey, type Thresholds } from "./travel-model"
 
 const fixed: Thresholds = {
   actuation: 120,
@@ -33,5 +33,22 @@ describe("travel model", () => {
   it("rapid trigger always releases above the actuation point", () => {
     const { states } = simulate([200, 119], rt)
     expect(states).toEqual([true, false])
+  })
+
+  it("ignores movement inside the bottom dead zone", () => {
+    // limit 3.20 mm: lifting from 3.50 to 3.35 mm is not an upward move
+    const { events } = simulate([0, 350, 335], {
+      ...rt,
+      rtRelease: 10,
+      limit: 320,
+    })
+    expect(events).toEqual([{ index: 1, pressed: true }])
+  })
+
+  it("continues from a carried-over state", () => {
+    // pressed earlier (fixed mode); holding at 1.10 mm stays pressed
+    const pressed = stepKey({ pressed: false, peak: 0, trough: 0 }, 200, fixed)
+    const { states } = simulate([110, 110], fixed, pressed)
+    expect(states).toEqual([true, true])
   })
 })

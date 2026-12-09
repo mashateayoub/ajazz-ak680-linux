@@ -26,6 +26,8 @@ export type Thresholds = {
   rtPress: number
   rtRelease: number
   rapidTrigger: boolean
+  /** deepest depth that counts; travel below it is the bottom dead zone */
+  limit?: number
 }
 
 export type KeyModelState = {
@@ -45,9 +47,11 @@ export const initialKeyState = (): KeyModelState => ({
 /** Advance the model by one depth sample; returns the new state. */
 export function stepKey(
   s: KeyModelState,
-  depth: number,
+  raw: number,
   t: Thresholds,
 ): KeyModelState {
+  // movement inside the bottom dead zone is ignored
+  const depth = Math.min(raw, t.limit ?? Infinity)
   if (!t.rapidTrigger) {
     if (!s.pressed && depth >= t.actuation)
       return { pressed: true, peak: depth, trough: depth }
@@ -74,9 +78,16 @@ export function stepKey(
 
 export type TravelEvent = { index: number; pressed: boolean }
 
-/** Run a whole trace; returns the state after each sample and the edges. */
-export function simulate(depths: number[], t: Thresholds) {
-  let s = initialKeyState()
+/**
+ * Run a trace from `init` (the state before the first sample); returns the
+ * state after each sample and the edges.
+ */
+export function simulate(
+  depths: number[],
+  t: Thresholds,
+  init: KeyModelState = initialKeyState(),
+) {
+  let s = init
   const states: boolean[] = []
   const events: TravelEvent[] = []
   depths.forEach((d, i) => {

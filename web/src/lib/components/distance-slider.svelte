@@ -21,7 +21,6 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   /** Values are hundredths of a millimetre. */
   let {
     committed = $bindable(),
-    value = $bindable(0),
     min = 10,
     max = 340,
     step = 2,
@@ -32,7 +31,6 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 <CommitSlider
   bind:committed
-  bind:value
   display={(v) => `${displayTravel(v)} mm`}
   {min}
   {max}

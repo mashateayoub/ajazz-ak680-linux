@@ -33,7 +33,9 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   const { current: travel } = $derived(travelQueryContext.get().travel)
   const liveQuery = liveTravelQueryContext.get()
   const live = $derived(
-    performanceState.live ? liveQuery.travel.current : undefined,
+    performanceState.live && !liveQuery.error
+      ? liveQuery.travel.current
+      : undefined,
   )
   const { metadata } = keyboardContext.get()
   const full = mmToUnits(metadata.travel.max)

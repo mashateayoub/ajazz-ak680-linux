@@ -30,11 +30,19 @@ with the Rapid Trigger distances drawn to scale.
   } from "../context.svelte"
   import { liveTravelQueryContext } from "../queries/live-travel-query.svelte"
   import { travelQueryContext } from "../queries/travel-query.svelte"
-  import { simulate, type Thresholds } from "./travel-model"
+  import {
+    initialKeyState,
+    simulate,
+    stepKey,
+    type KeyModelState,
+    type Thresholds,
+  } from "./travel-model"
 
   const WINDOW_MS = 6000
   /** auto mode picks a pressed key once it is this deep (0.01 mm) */
   const AUTO_MIN = 30
+  /** no new frame for this long = the reading is stale */
+  const STALE_MS = 2000
 
   const { metadata } = keyboardContext.get()
   const full = mmToUnits(metadata.travel.max)
@@ -63,10 +71,15 @@ with the Rapid Trigger distances drawn to scale.
     },
   )
   const deadZone = $derived(draft.deadZone ?? base?.deadZone ?? 0)
+  const model: Thresholds | undefined = $derived(
+    th && { ...th, limit: full - deadZone },
+  )
 
   // ---- samples ---------------------------------------------------------------
   type Sample = { t: number; d: number }
   let samples: Sample[] = $state.raw([])
+  /** model state before the first retained sample, carried as samples expire */
+  let startState: KeyModelState = $state.raw(initialKeyState())
   let lastKey: number | null = null
 
   // one sample per live-travel reply; only `live` (and the followed key) are
@@ -86,10 +99,20 @@ with the Rapid Trigger distances drawn to scale.
         if (best >= 0 && best !== autoKey) autoKey = best
       }
       const k = pinned ?? autoKey
-      const keep =
-        k === lastKey ? samples.filter((s) => s.t > t - WINDOW_MS - 500) : []
-      lastKey = k
-      samples = k === null ? [] : [...keep, { t, d: frame[k] }]
+      if (k !== lastKey) {
+        lastKey = k
+        samples = []
+        startState = initialKeyState()
+      }
+      if (k === null) return
+      const cutoff = t - WINDOW_MS - 500
+      const expired = samples.filter((s) => s.t <= cutoff)
+      if (expired.length > 0 && model) {
+        let st = startState
+        for (const e of expired) st = stepKey(st, e.d, model)
+        startState = st
+      }
+      samples = [...samples.filter((s) => s.t > cutoff), { t, d: frame[k] }]
     })
   })
 
@@ -121,14 +144,19 @@ with the Rapid Trigger distances drawn to scale.
   )
 
   const sim = $derived(
-    th
+    model
       ? simulate(
           samples.map((s) => s.d),
-          th,
+          model,
+          startState,
         )
       : undefined,
   )
   const pressed = $derived(sim?.states.at(-1) ?? false)
+  const stale = $derived(
+    liveQuery.error !== null ||
+      (samples.length > 0 && now - samples.at(-1)!.t > STALE_MS),
+  )
   const current = $derived(samples.at(-1)?.d ?? 0)
   const tracePts = $derived(
     samples.map((s) => `${x(s.t).toFixed(1)},${y(s.d).toFixed(1)}`).join(" "),
@@ -145,9 +173,14 @@ with the Rapid Trigger distances drawn to scale.
 >
   <header class="flex items-center gap-3 border-b px-3 py-2">
     <span
-      class="size-2 rounded-full {live && perf.live
-        ? 'animate-pulse bg-signal shadow-[0_0_6px_var(--signal)]'
-        : 'bg-muted-foreground/40'}"
+      class="size-2 rounded-full {!perf.live
+        ? 'bg-muted-foreground/40'
+        : stale
+          ? 'bg-release'
+          : live
+            ? 'animate-pulse bg-signal shadow-[0_0_6px_var(--signal)]'
+            : 'bg-muted-foreground/40'}"
+      title={stale ? "no fresh travel data" : undefined}
     ></span>
     <h2 class="font-display text-xs font-semibold tracking-[0.2em] uppercase">
       Travel scope
@@ -333,6 +366,13 @@ with the Rapid Trigger distances drawn to scale.
           </g>
         </svg>
       {/if}
+      {#if liveQuery.error && perf.live}
+        <div
+          class="absolute inset-x-0 top-2 mx-auto w-fit rounded border border-release/40 bg-card px-2 py-1 text-xs text-release"
+        >
+          Live travel read failed, retrying: {liveQuery.error}
+        </div>
+      {/if}
       {#if key === null || !th}
         <div
           class="absolute inset-0 grid place-items-center text-sm text-muted-foreground"
@@ -347,7 +387,11 @@ with the Rapid Trigger distances drawn to scale.
     <!-- side view of the switch, same depth scale -->
     <div class="relative flex flex-col items-center border-l px-2 py-2">
       <div class="text-center">
-        <div class="readout text-2xl leading-none font-semibold">
+        <div
+          class="readout text-2xl leading-none font-semibold {stale
+            ? 'text-muted-foreground line-through decoration-1'
+            : ''}"
+        >
           {displayTravel(current)}
         </div>
         <div
@@ -356,11 +400,13 @@ with the Rapid Trigger distances drawn to scale.
           mm depth
         </div>
         <div
-          class="mt-1.5 rounded px-1.5 py-0.5 font-display text-[10px] font-bold tracking-[0.18em] uppercase transition-colors duration-100 {pressed
-            ? 'bg-signal text-primary-foreground shadow-[0_0_10px_var(--signal)]'
-            : 'border border-border text-muted-foreground'}"
+          class="mt-1.5 rounded px-1.5 py-0.5 font-display text-[10px] font-bold tracking-[0.18em] uppercase transition-colors duration-100 {stale
+            ? 'border border-release/50 text-release'
+            : pressed
+              ? 'bg-signal text-primary-foreground shadow-[0_0_10px_var(--signal)]'
+              : 'border border-border text-muted-foreground'}"
         >
-          {pressed ? "Pressed" : "Released"}
+          {stale ? "No data" : pressed ? "Pressed" : "Released"}
         </div>
       </div>
       <div class="relative mt-2 w-full flex-1">

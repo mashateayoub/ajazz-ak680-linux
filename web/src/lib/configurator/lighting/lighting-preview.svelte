@@ -54,17 +54,24 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     return () => cancelAnimationFrame(raf)
   })
 
-  const rgb = (key: number) => {
+  /** --led for the glow; --led-legend only on lit keys (the hue, brightened) */
+  const ledStyle = (key: number) => {
     const p = positions.get(key)
-    if (!lighting || !p) return "rgb(0 0 0)"
+    if (!lighting || !p) return "--led: rgb(0 0 0)"
     const [r, g, b] = ledColor(lighting, p, t, layout.width, layout.height)
-    return `rgb(${r | 0} ${g | 0} ${b | 0})`
+    const peak = Math.max(r, g, b)
+    let style = `--led: rgb(${r | 0} ${g | 0} ${b | 0});`
+    if (peak > 40) {
+      const lift = (c: number) => ((c / peak) * 255 * 0.7 + 255 * 0.3) | 0
+      style += ` --led-legend: rgb(${lift(r)} ${lift(g)} ${lift(b)});`
+    }
+    return style
   }
 </script>
 
 <KeyboardEditorKeyboard>
   {#snippet keyGenerator(key)}
-    <KeyButton class="led" style="--led: {rgb(key)}" tabindex={-1}>
+    <KeyButton class="led" style={ledStyle(key)} tabindex={-1}>
       <span>{metadata.keyNames[String(key)] ?? ""}</span>
     </KeyButton>
   {/snippet}

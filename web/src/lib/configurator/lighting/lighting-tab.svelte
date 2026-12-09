@@ -68,6 +68,25 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     return () => clearTimeout(colorTimer)
   })
   const ready = $derived(settingsQuery.lightingReady)
+
+  // radio-group keyboard pattern: one Tab stop, arrows move and select
+  const activeIndex = $derived(
+    LIGHT_EFFECTS.findIndex((e) => e.mode === lighting?.mode),
+  )
+  const onEffectKey = (ev: KeyboardEvent, i: number) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[
+      ev.key
+    ]
+    if (!step) return
+    ev.preventDefault()
+    const n = LIGHT_EFFECTS.length
+    const next = (i + step + n) % n
+    const el = (
+      ev.currentTarget as HTMLElement
+    ).parentElement?.querySelector<HTMLElement>(`[data-effect-index="${next}"]`)
+    el?.focus()
+    update({ mode: LIGHT_EFFECTS[next].mode, option: 0 })
+  }
 </script>
 
 <KeyboardEditor.Root {...props}>
@@ -98,10 +117,13 @@ this program. If not, see <https://www.gnu.org/licenses/>.
           role="radiogroup"
           aria-label="Lighting effect"
         >
-          {#each LIGHT_EFFECTS as e (e.mode)}
+          {#each LIGHT_EFFECTS as e, i (e.mode)}
             {@const active = lighting?.mode === e.mode}
             <button
               aria-checked={active}
+              data-effect-index={i}
+              onkeydown={(ev) => onEffectKey(ev, i)}
+              tabindex={active || (activeIndex < 0 && i === 0) ? 0 : -1}
               class="group flex items-center gap-2.5 rounded-md border px-3 py-2.5 text-left text-sm transition-all hover:-translate-y-px hover:border-signal/40 disabled:pointer-events-none disabled:opacity-50 {active
                 ? 'border-signal/60 bg-signal/10 text-signal shadow-[0_0_14px_-6px_var(--signal)]'
                 : 'bg-card/60'}"
@@ -198,7 +220,11 @@ this program. If not, see <https://www.gnu.org/licenses/>.
                       class="size-7 rounded-md border border-white/10 transition-transform hover:scale-110 {on
                         ? 'ring-2 ring-foreground ring-offset-2 ring-offset-background'
                         : ''}"
-                      onclick={() => update({ rgb: sw })}
+                      onclick={() => {
+                        // the swatch wins over a custom colour still debouncing
+                        clearTimeout(colorTimer)
+                        update({ rgb: sw })
+                      }}
                       style:background={toHex(sw)}
                       style:box-shadow="0 0 12px -3px {toHex(sw)}"
                     ></button>

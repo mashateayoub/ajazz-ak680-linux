@@ -39,6 +39,10 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   const rtEnabled = $derived(
     first !== undefined && (first.mode & RAPID_TRIGGER) !== 0,
   )
+  // a mixed selection shows the controls of both modes
+  const isRt = (k: number) => !!travel && (travel[k].mode & RAPID_TRIGGER) !== 0
+  const anyRt = $derived(selected.some(isRt))
+  const anyFixed = $derived(selected.some((k) => !isRt(k)))
 
   const travelMin = mmToUnits(0.1)
   const travelMax = mmToUnits(limits.changeMax)
@@ -79,19 +83,17 @@ this program. If not, see <https://www.gnu.org/licenses/>.
         () => first?.actuation ?? 200,
         (v) => travelQuery.set(selected, { actuation: v })
       }
-      bind:value={
-        () => perf.draft.actuation ?? 0, (v) => (perf.draft.actuation = v)
-      }
-      description={rtEnabled
+      onDraft={(v) => (perf.draft.actuation = v)}
+      description={anyRt && !anyFixed
         ? "Rapid Trigger works below this depth; above it the key is always released."
         : "How deep the key goes before a press registers."}
       {disabled}
       max={travelMax}
       min={travelMin}
       {step}
-      title={rtEnabled ? "Rapid Trigger start" : "Actuation point"}
+      title={anyRt && !anyFixed ? "Rapid Trigger start" : "Actuation point"}
     />
-    {#if rtEnabled}
+    {#if anyRt}
       <div class="grid animate-tab-in gap-5">
         <DistanceSlider
           accent="var(--signal)"
@@ -99,9 +101,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
             () => first?.rtPress ?? 50,
             (v) => travelQuery.set(selected, { rtPress: v })
           }
-          bind:value={
-            () => perf.draft.rtPress ?? 0, (v) => (perf.draft.rtPress = v)
-          }
+          onDraft={(v) => (perf.draft.rtPress = v)}
           description="Downward movement that registers a new press."
           {disabled}
           max={mmToUnits(limits.rtMax)}
@@ -115,9 +115,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
             () => first?.rtRelease ?? 50,
             (v) => travelQuery.set(selected, { rtRelease: v })
           }
-          bind:value={
-            () => perf.draft.rtRelease ?? 0, (v) => (perf.draft.rtRelease = v)
-          }
+          onDraft={(v) => (perf.draft.rtRelease = v)}
           description="Upward movement that registers a release."
           {disabled}
           max={mmToUnits(limits.rtMax)}
@@ -126,16 +124,15 @@ this program. If not, see <https://www.gnu.org/licenses/>.
           title="Release sensitivity"
         />
       </div>
-    {:else}
+    {/if}
+    {#if anyFixed || disabled}
       <DistanceSlider
         accent="var(--release)"
         bind:committed={
           () => first?.release ?? 200,
           (v) => travelQuery.set(selected, { release: v })
         }
-        bind:value={
-          () => perf.draft.release ?? 0, (v) => (perf.draft.release = v)
-        }
+        onDraft={(v) => (perf.draft.release = v)}
         description="The key releases once it rises above this depth."
         {disabled}
         max={travelMax}
@@ -150,9 +147,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
         () => first?.deadZone ?? 30,
         (v) => travelQuery.set(selected, { deadZone: v })
       }
-      bind:value={
-        () => perf.draft.deadZone ?? 0, (v) => (perf.draft.deadZone = v)
-      }
+      onDraft={(v) => (perf.draft.deadZone = v)}
       description="Ignored travel at the bottom, so bottoming out cannot cause stray releases."
       {disabled}
       max={mmToUnits(limits.deadZoneMax)}

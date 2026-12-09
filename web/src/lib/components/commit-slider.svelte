@@ -31,6 +31,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     accent,
     display,
     onCommit,
+    onDraft,
     ...props
   }: WithoutChildren<HTMLAttributes<HTMLDivElement>> & {
     disabled?: boolean
@@ -46,6 +47,8 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     accent?: string
     display?: (v: number) => string
     onCommit?: (v: number) => void
+    /** the position while the user drags; undefined once it is committed */
+    onDraft?: (v: number | undefined) => void
   } = $props()
 
   $effect(() => {
@@ -84,9 +87,11 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     {disabled}
     {min}
     {max}
+    onValueChange={(v) => onDraft?.(v)}
     onValueCommit={(v) => {
       committed = v
       onCommit?.(v)
+      onDraft?.(undefined)
     }}
     {step}
     type="single"

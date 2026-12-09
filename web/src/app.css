@@ -269,10 +269,10 @@
       ),
       linear-gradient(180deg, var(--cap-top-hi), var(--cap-top));
   }
+  /* an outline, so focus stays visible on selected (box-shadow) caps too */
   .keycap:focus-visible {
-    box-shadow:
-      0 0 0 0.08em var(--background),
-      0 0 0 0.16em var(--ring);
+    outline: 0.1em solid var(--foreground);
+    outline-offset: 0.1em;
   }
   .keycap[data-state="on"],
   .keycap[aria-pressed="true"] {
@@ -297,7 +297,8 @@
   }
   /* lighting preview: --led tints the face, glows underneath, lights legends */
   .keycap.led {
-    color: color-mix(in oklch, var(--led) 70%, var(--cap-legend));
+    /* lit legends glow in the LED hue; unlit ones keep the normal colour */
+    color: var(--led-legend, var(--cap-legend));
     box-shadow:
       0 0 0.9em -0.2em var(--led),
       0 0.12em 0.18em var(--cap-shadow);
@@ -319,8 +320,15 @@
 }
 
 /* a tab panel replays this every time it is shown (display: none -> block) */
+/* opacity only: a transformed tab panel would become the containing block
+   of the fixed drag-selection rectangle and offset it */
 [role="tabpanel"][data-state="active"] {
-  animation: var(--animate-tab-in);
+  animation: panel-in 200ms ease-out;
+}
+@keyframes panel-in {
+  from {
+    opacity: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
