@@ -15,6 +15,7 @@
 
 import {
   DongleLink,
+  sleep,
   type DongleStatus,
   type Link,
   type SerialLink,
@@ -41,6 +42,9 @@ export const TRAVEL_SUBS = {
   mode: P.Sub.KEY_MODE,
 } as const satisfies Record<keyof KeyTravel, number>
 
+const STALE_RETRIES = 3
+const STALE_WAIT = 30
+
 /** Battery from one dongle status; `last` is the last fresh level, if any. */
 export function batteryFromStatus(
   s: DongleStatus,
@@ -58,8 +62,16 @@ export function batteryFromStatus(
 export class AjazzDevice {
   constructor(readonly link: SerialLink) {}
 
-  private q(p: P.Packet, link: Link = this.link) {
-    return link.query(p.msg, p.checksum, p.delay)
+  private async q(p: P.Packet, link: Link = this.link) {
+    let r = await link.query(p.msg, p.checksum, p.delay)
+    // A read right after a write can pick up the write's all-zero
+    // acknowledgement (seen as lighting "Off" after a colour change): ask
+    // again. Bounded, and the last reply is used if it never changes.
+    for (let i = 0; i < STALE_RETRIES && P.isStaleReply(p, r); i++) {
+      await sleep(STALE_WAIT)
+      r = await link.query(p.msg, p.checksum, p.delay)
+    }
+    return r
   }
 
   private w(p: P.Packet, link: Link = this.link) {
