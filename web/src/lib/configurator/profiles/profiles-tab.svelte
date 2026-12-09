@@ -150,6 +150,19 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     input.onchange = async () => {
       const file = input.files?.[0]
       if (!file) return
+      // edits staged while the file picker was open
+      if (pending.dirty) {
+        toast.info("Apply or discard your pending changes before importing.")
+        return
+      }
+      // no edits can be staged until the import and its reload are done
+      await pending.hold(() => importFile(file))
+    }
+    input.click()
+  }
+
+  async function importFile(file: File) {
+    {
       busy = true
       const profile = activeProfile ?? 0
       let wrote = false
@@ -215,12 +228,13 @@ this program. If not, see <https://www.gnu.org/licenses/>.
         }
       } finally {
         busy = false
-        keymapQuery.keymap.refetch()
-        travelQuery.travel.refetch()
-        settingsQuery.lighting.refetch()
+        await Promise.all([
+          keymapQuery.keymap.refetch(),
+          travelQuery.travel.refetch(),
+          settingsQuery.lighting.refetch(),
+        ])
       }
     }
-    input.click()
   }
 </script>
 

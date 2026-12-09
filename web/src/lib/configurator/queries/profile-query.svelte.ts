@@ -136,19 +136,26 @@ export class ProfileQuery {
   }
 
   async factoryReset() {
-    try {
-      await this.#keyboard.factoryReset()
-    } catch (err) {
-      toast.error(`Factory reset failed: ${err}`)
-    } finally {
-      this.profile.refetch()
-      this.#keymapQuery.keymap.refetch()
-      this.#travelQuery.travel.refetch()
-      this.#travelQuery.mode.refetch()
-      this.#settingsQuery.lighting.refetch()
-      this.#settingsQuery.sleep.refetch()
-      this.#settingsQuery.options.refetch()
-    }
+    // the keyboard's values change underneath any staged edit: drop them,
+    // and stage nothing new until everything has been read again
+    this.#pending.forgetAll()
+    await this.#pending.hold(async () => {
+      try {
+        await this.#keyboard.factoryReset()
+      } catch (err) {
+        toast.error(`Factory reset failed: ${err}`)
+      } finally {
+        await Promise.all([
+          this.profile.refetch(),
+          this.#keymapQuery.keymap.refetch(),
+          this.#travelQuery.travel.refetch(),
+          this.#travelQuery.mode.refetch(),
+          this.#settingsQuery.lighting.refetch(),
+          this.#settingsQuery.sleep.refetch(),
+          this.#settingsQuery.options.refetch(),
+        ])
+      }
+    })
   }
 }
 

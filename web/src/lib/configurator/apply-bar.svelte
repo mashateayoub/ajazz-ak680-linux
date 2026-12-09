@@ -22,11 +22,17 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   const pending = pendingChangesContext.get()
   const count = $derived(pending.count)
 
+  const plural = (n: number) => `${n} change${n === 1 ? "" : "s"}`
+
   async function apply() {
-    const n = count
     try {
-      await pending.apply()
-      toast.success(`Applied ${n} change${n === 1 ? "" : "s"} to the keyboard.`)
+      const { applied, total } = await pending.apply()
+      if (applied === total)
+        toast.success(`Applied ${plural(applied)} to the keyboard.`)
+      else
+        toast.warning(
+          `Applied ${applied} of ${plural(total)}; the rest belonged to a profile the keyboard switched away from.`,
+        )
     } catch (err) {
       console.error(err)
       toast.error(`Not everything was applied: ${err}`)

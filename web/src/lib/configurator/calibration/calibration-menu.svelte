@@ -66,7 +66,8 @@ this program. If not, see <https://www.gnu.org/licenses/>.
       // leave calibration mode only once the keyboard confirmed the stop
       calibration.step = "idle"
       toast.success("Full-travel calibration saved.")
-      travelQuery.travel.refetch()
+      // keep unapplied Performance edits on screen
+      if (!travelQuery.stagedTravel.dirty) travelQuery.travel.refetch()
     } catch (err) {
       toast.error(`Could not finish calibration (press Finish again): ${err}`)
     }

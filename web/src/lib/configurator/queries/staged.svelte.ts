@@ -14,11 +14,14 @@
  */
 
 import { Context, type ResourceReturn } from "runed"
+import { toast } from "svelte-sonner"
 
 const sameValue = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b)
 
 export type StagedOptions<T> = {
+  /** Lets other sections look this one up (`PendingChanges.find`). */
+  id?: string
   /** Section shown in the review list, e.g. "Performance". */
   label: string
   /** Settings that belong to the active profile (dropped on a profile switch). */
@@ -41,16 +44,19 @@ export type StagedOptions<T> = {
  */
 export class Staged<T> {
   base: T | undefined = $state(undefined)
-  /** Set by PendingChanges: no new edits while a write is running. */
-  locked = () => false
+  /** Set by PendingChanges: why no edit can be staged right now, if so. */
+  lockReason: () => string | null = () => null
 
   constructor(
     readonly resource: ResourceReturn<T>,
     readonly options: StagedOptions<T>,
   ) {}
 
+  /** The edited value differs from the keyboard's. */
   get dirty() {
-    return this.base !== undefined
+    const { base } = this
+    const next = this.resource.current
+    return base !== undefined && next !== undefined && !sameValue(base, next)
   }
 
   get changes(): string[] {
@@ -63,7 +69,12 @@ export class Staged<T> {
   /** Show `fn(current)` without writing it. False if nothing is loaded. */
   stage(fn: (current: T) => T): boolean {
     const current = this.resource.current
-    if (current === undefined || this.locked()) return false
+    if (current === undefined) return false
+    const reason = this.lockReason()
+    if (reason) {
+      toast.info(reason)
+      return false
+    }
     const base = this.base ?? current
     const next = fn(current)
     this.resource.mutate(next)
@@ -83,21 +94,26 @@ export class Staged<T> {
   }
 
   /**
-   * Write the pending edit. Whatever happens, the resource is reloaded from
-   * the keyboard afterwards, so it shows what was really written.
+   * Write the pending edit, then reload the resource so it shows what is
+   * really on the keyboard. If that read fails the keyboard's value is
+   * unknown: the edit stays pending (and on screen) so it can be applied
+   * again. Returns the number of changes written.
    */
-  async apply() {
+  async apply(): Promise<number> {
     const { base } = this
     const next = this.resource.current
-    if (base === undefined || next === undefined) return
+    if (base === undefined || next === undefined) return 0
+    const count = this.changes.length
+    let wrote = false
     try {
       await this.options.write(base, next)
-      this.base = undefined
-      this.options.after?.()
+      wrote = true
     } finally {
-      this.base = undefined
       await this.resource.refetch()
+      if (this.resource.error === undefined) this.base = undefined
     }
+    if (wrote) this.options.after?.()
+    return count
   }
 }
 
@@ -105,11 +121,32 @@ export class Staged<T> {
 export class PendingChanges {
   #items: Staged<never>[] = []
   applying = $state(false)
+  /** Import or factory reset running: they reload everything afterwards. */
+  #holds = $state(0)
 
   register<T>(staged: Staged<T>) {
     this.#items.push(staged as unknown as Staged<never>)
-    staged.locked = () => this.applying
+    staged.lockReason = () =>
+      this.applying
+        ? "Wait until the changes have been applied."
+        : this.#holds > 0
+          ? "Wait until the import or reset has finished."
+          : null
     return staged
+  }
+
+  find<T>(id: string): Staged<T> | undefined {
+    return this.#items.find((s) => s.options.id === id) as Staged<T> | undefined
+  }
+
+  /** Run `fn` with staging blocked (it writes and reloads by itself). */
+  async hold<T>(fn: () => Promise<T>): Promise<T> {
+    this.#holds++
+    try {
+      return await fn()
+    } finally {
+      this.#holds--
+    }
   }
 
   get dirty() {
@@ -131,20 +168,29 @@ export class PendingChanges {
   /**
    * Write everything in registration order. Stops at the first failure and
    * rethrows it; sections already written stay written, the rest stay
-   * pending.
+   * pending. `applied` can be lower than `total` when a profile switch on
+   * the keyboard dropped sections that had not been written yet.
    */
-  async apply() {
-    if (this.applying) return
+  async apply(): Promise<{ applied: number; total: number }> {
+    const total = this.count
+    let applied = 0
+    if (this.applying) return { applied, total }
     this.applying = true
     try {
-      for (const s of this.#items) if (s.dirty) await s.apply()
+      for (const s of this.#items) if (s.dirty) applied += await s.apply()
     } finally {
       this.applying = false
     }
+    return { applied, total }
   }
 
   discard() {
     for (const s of this.#items) s.discard()
+  }
+
+  /** Everything is being reloaded from the keyboard (e.g. factory reset). */
+  forgetAll() {
+    for (const s of this.#items) s.forget()
   }
 
   /** The active profile changed: its pending edits no longer apply. */

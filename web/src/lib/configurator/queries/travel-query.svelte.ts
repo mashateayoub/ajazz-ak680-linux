@@ -17,6 +17,7 @@ import type { KeyTravel } from "$lib/ajazz/device"
 import { RAPID_TRIGGER, type MagnetismMode } from "$lib/ajazz/protocol"
 import { keyboardContext } from "$lib/keyboard"
 import { Context, resource, type ResourceReturn } from "runed"
+import { toast } from "svelte-sonner"
 import { globalStateContext } from "../context.svelte"
 import { describeMode, describeTravel, travelWrites } from "./changes"
 import { pendingChangesContext, Staged } from "./staged.svelte"
@@ -29,15 +30,57 @@ export class TravelQuery {
 
   #keyboard = keyboardContext.get()
   #profile = $derived(globalStateContext.get().profile)
+  /** Profile the loaded data belongs to (null while loading). */
+  #travelProfile: number | null = $state(null)
+  #modeProfile: number | null = $state(null)
+
+  /**
+   * Right after a profile switch the previous profile's values are still
+   * shown; an edit made then would take them as the keyboard's values.
+   */
+  #ready() {
+    const ok =
+      this.#travelProfile === this.#profile &&
+      this.#modeProfile === this.#profile &&
+      !this.travel.loading &&
+      !this.mode.loading
+    if (!ok) toast.info("Performance settings are still loading; try again.")
+    return ok
+  }
+
+  /**
+   * A preset rewrites every key's values on the keyboard, so it can't be
+   * combined with per-key edits in one Apply.
+   */
+  #exclusive(editing: "preset" | "keys") {
+    const other = editing === "preset" ? this.stagedTravel : this.stagedMode
+    if (!other.dirty) return true
+    toast.info(
+      editing === "preset"
+        ? "Apply or discard your per-key changes before changing the preset."
+        : "Apply or discard the preset change first; it sets new per-key values.",
+    )
+    return false
+  }
 
   constructor() {
     this.travel = resource(
       () => ({ profile: this.#profile }),
-      () => this.#keyboard.getTravel(),
+      async (p) => {
+        this.#travelProfile = null
+        const travel = await this.#keyboard.getTravel()
+        this.#travelProfile = p.profile
+        return travel
+      },
     )
     this.mode = resource(
       () => ({ profile: this.#profile }),
-      () => this.#keyboard.getMagnetismMode(),
+      async (p) => {
+        this.#modeProfile = null
+        const mode = await this.#keyboard.getMagnetismMode()
+        this.#modeProfile = p.profile
+        return mode
+      },
     )
     const pending = pendingChangesContext.get()
     const { metadata } = this.#keyboard
@@ -50,10 +93,8 @@ export class TravelQuery {
         describe: describeMode,
         write: (_, next) =>
           this.#keyboard.setMagnetismMode(next, this.#profile),
-        // show the preset's per-key values (unless per-key edits follow)
-        after: () => {
-          if (!this.stagedTravel.dirty) this.travel.refetch()
-        },
+        // show the per-key values the preset set
+        after: () => this.travel.refetch(),
       }),
     )
     this.stagedTravel = pending.register(
@@ -83,7 +124,7 @@ export class TravelQuery {
   }
 
   setRapidTrigger(keys: number[], enabled: boolean) {
-    if (keys.length === 0) return
+    if (keys.length === 0 || !this.#ready() || !this.#exclusive("keys")) return
     const bit = (m: number) =>
       enabled ? m | RAPID_TRIGGER : m & ~RAPID_TRIGGER & 0xff
     this.stagedTravel.stage((current) =>
@@ -94,13 +135,14 @@ export class TravelQuery {
   }
 
   set(keys: number[], patch: Partial<Omit<KeyTravel, "mode">>) {
-    if (keys.length === 0) return
+    if (keys.length === 0 || !this.#ready() || !this.#exclusive("keys")) return
     this.stagedTravel.stage((current) =>
       current.map((t, i) => (keys.includes(i) ? { ...t, ...patch } : t)),
     )
   }
 
   setMode(mode: MagnetismMode) {
+    if (!this.#ready() || !this.#exclusive("preset")) return
     this.stagedMode.stage(() => mode)
   }
 }

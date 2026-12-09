@@ -13,8 +13,8 @@
  * this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import type { Keycode } from "$lib/ajazz/protocol"
-import { keyboardContext, type FnContext } from "$lib/keyboard"
+import type { KeyboardOptions, Keycode } from "$lib/ajazz/protocol"
+import { keyboardContext, LAYER_BASE, type FnContext } from "$lib/keyboard"
 import { getKeycodeMetadata, isProtectedKeycode } from "$lib/keycodes"
 import { Context, resource, type ResourceReturn } from "runed"
 import { toast } from "svelte-sonner"
@@ -29,6 +29,7 @@ export class KeymapQuery {
 
   #keyboard = keyboardContext.get()
   #profile = $derived(globalStateContext.get().profile)
+  #pending = pendingChangesContext.get()
 
   /** OS mode / Fn index of the loaded Fn layer. */
   #fn: FnContext | undefined
@@ -51,7 +52,7 @@ export class KeymapQuery {
       },
     )
     const { metadata } = this.#keyboard
-    this.staged = pendingChangesContext.get().register(
+    this.staged = this.#pending.register(
       new Staged(this.keymap, {
         label: "Remap",
         perProfile: true,
@@ -79,6 +80,31 @@ export class KeymapQuery {
     )
   }
 
+  /** Staged edits include Fn-layer keys. */
+  get hasFnEdits() {
+    const { base } = this.staged
+    const next = this.keymap.current
+    if (!this.staged.dirty || !base || !next) return false
+    return keymapWrites(base, next).some((w) => w.layer !== LAYER_BASE)
+  }
+
+  /**
+   * The loaded Fn layer belongs to the keyboard's current OS mode / Fn index;
+   * with a change to those pending, an Fn edit would land on another layer.
+   */
+  #fnLayerPending(layers: number[]) {
+    if (layers.every((l) => l === LAYER_BASE)) return false
+    const options = this.#pending.find<KeyboardOptions>("options")
+    const base = options?.base
+    const next = options?.resource.current
+    if (!options?.dirty || !base || !next) return false
+    if (base.os === next.os && base.fnIndex === next.fnIndex) return false
+    toast.info(
+      "Apply or discard the OS mode / Fn layer change in Settings before editing the Fn layer.",
+    )
+    return true
+  }
+
   /**
    * Edits must be checked against the keymap of the profile being written;
    * right after a profile switch the old profile's data is still shown.
@@ -93,7 +119,7 @@ export class KeymapQuery {
   /** Returns true if the change was staged. */
   set(params: { layer: number; key: number; keycode: Keycode }): boolean {
     const { layer, key, keycode } = params
-    if (!this.#ready()) return false
+    if (!this.#ready() || this.#fnLayerPending([layer])) return false
     const existing = this.keymap.current?.[layer]?.[key]
     if (existing !== undefined && isProtectedKeycode(existing)) {
       toast.error(
@@ -113,7 +139,8 @@ export class KeymapQuery {
    * official app are kept.
    */
   setMany(changes: { layer: number; key: number; keycode: Keycode }[]) {
-    if (!this.#ready()) return
+    if (!this.#ready() || this.#fnLayerPending(changes.map((c) => c.layer)))
+      return
     // keep bindings made in the official app
     changes = changes.filter(
       ({ layer, key }) =>

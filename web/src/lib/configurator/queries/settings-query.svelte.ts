@@ -71,6 +71,7 @@ export class SettingsQuery {
     )
     this.stagedOptions = pending.register(
       new Staged(this.options, {
+        id: "options",
         label: "Input",
         perProfile: false,
         describe: describeOptions,
@@ -104,6 +105,17 @@ export class SettingsQuery {
   }
 
   setOptions(options: KeyboardOptions) {
+    // the Fn layer being edited in Remap belongs to the current OS mode /
+    // Fn index; changing them now would make those edits land elsewhere
+    const base = this.stagedOptions.base ?? this.options.current
+    const fnChanges =
+      base && (options.os !== base.os || options.fnIndex !== base.fnIndex)
+    if (fnChanges && this.#keymapQuery.hasFnEdits) {
+      toast.info(
+        "Apply or discard your Fn-layer changes before changing the OS mode or Fn layer.",
+      )
+      return false
+    }
     return this.stagedOptions.stage(() => options)
   }
 }
