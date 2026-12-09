@@ -25,7 +25,12 @@ import {
   mergeTravel,
   travelWrites,
 } from "./changes"
-import { pendingChangesContext, rebase, Staged } from "./staged.svelte"
+import {
+  pendingChangesContext,
+  rebase,
+  sameValue,
+  Staged,
+} from "./staged.svelte"
 
 export class TravelQuery {
   travel: ResourceReturn<KeyTravel[]>
@@ -43,14 +48,18 @@ export class TravelQuery {
    * Right after a profile switch the previous profile's values are still
    * shown; an edit made then would take them as the keyboard's values.
    */
-  #ready() {
-    const ok =
-      this.#travelProfile === this.#profile &&
-      this.#modeProfile === this.#profile &&
-      !this.travel.loading &&
-      !this.mode.loading
-    if (!ok) toast.info("Performance settings are still loading; try again.")
-    return ok
+  #ready(editing: "preset" | "keys") {
+    const [r, staged, loaded] =
+      editing === "preset"
+        ? [this.mode, this.stagedMode, this.#modeProfile]
+        : [this.travel, this.stagedTravel, this.#travelProfile]
+    if (loaded === this.#profile && !r.loading) return true
+    // a read failed (keyboard asleep): try again rather than stay stuck
+    if (r.error !== undefined && !r.loading && !staged.dirty) {
+      void staged.refresh()
+      toast.info("Reading the keyboard again; try in a moment.")
+    } else toast.info("Performance settings are still loading; try again.")
+    return false
   }
 
   /**
@@ -100,10 +109,11 @@ export class TravelQuery {
           // the profile these edits belong to, before anything is awaited
           const profile = this.#profile
           const fresh = await this.#keyboard.getMagnetismMode()
-          await this.#keyboard.setMagnetismMode(
-            rebase(base, fresh, next),
-            profile,
-          )
+          const mode = rebase(base, fresh, next)
+          // already there (an earlier write landed): a preset write would
+          // reset the per-key values again
+          if (sameValue(mode, fresh)) return
+          await this.#keyboard.setMagnetismMode(mode, profile)
         },
         // show the per-key values the preset set
         after: () => this.travel.refetch(),
@@ -137,7 +147,8 @@ export class TravelQuery {
   }
 
   setRapidTrigger(keys: number[], enabled: boolean) {
-    if (keys.length === 0 || !this.#ready() || !this.#exclusive("keys")) return
+    if (keys.length === 0 || !this.#ready("keys") || !this.#exclusive("keys"))
+      return
     const bit = (m: number) =>
       enabled ? m | RAPID_TRIGGER : m & ~RAPID_TRIGGER & 0xff
     this.stagedTravel.stage((current) =>
@@ -148,14 +159,15 @@ export class TravelQuery {
   }
 
   set(keys: number[], patch: Partial<Omit<KeyTravel, "mode">>) {
-    if (keys.length === 0 || !this.#ready() || !this.#exclusive("keys")) return
+    if (keys.length === 0 || !this.#ready("keys") || !this.#exclusive("keys"))
+      return
     this.stagedTravel.stage((current) =>
       current.map((t, i) => (keys.includes(i) ? { ...t, ...patch } : t)),
     )
   }
 
   setMode(mode: MagnetismMode) {
-    if (!this.#ready() || !this.#exclusive("preset")) return
+    if (!this.#ready("preset") || !this.#exclusive("preset")) return
     this.stagedMode.stage(() => mode)
   }
 }

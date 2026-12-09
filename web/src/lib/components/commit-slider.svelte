@@ -62,7 +62,22 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   // changes it makes itself (clamping to `min` when the selection changes),
   // which must not show up as a preview.
   let interacting = false
-  const startInteraction = () => (interacting = true)
+  const SLIDER_KEYS = [
+    "ArrowLeft",
+    "ArrowRight",
+    "ArrowUp",
+    "ArrowDown",
+    "Home",
+    "End",
+    "PageUp",
+    "PageDown",
+  ]
+  const onKey = (e: KeyboardEvent) => {
+    if (SLIDER_KEYS.includes(e.key)) interacting = true
+  }
+  const onPointer = (e: PointerEvent) => {
+    if (e.button === 0) interacting = true
+  }
 </script>
 
 <div
@@ -94,8 +109,9 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     {disabled}
     {min}
     {max}
-    onkeydowncapture={startInteraction}
-    onpointerdowncapture={startInteraction}
+    onkeydowncapture={onKey}
+    onpointerdowncapture={onPointer}
+    onfocusout={() => (interacting = false)}
     onValueChange={(v) => interacting && onDraft?.(v)}
     onValueCommit={(v) => {
       interacting = false

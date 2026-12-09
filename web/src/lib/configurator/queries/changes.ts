@@ -252,8 +252,13 @@ export function mergeTravel(
 
 /** Lighting field by field, but the colour is one value, not three. */
 export function mergeLighting(base: Lighting, fresh: Lighting, next: Lighting) {
-  return {
+  const merged = {
     ...rebase(base, fresh, next),
     rgb: sameValue(base.rgb, next.rgb) ? fresh.rgb : next.rgb,
   }
+  // the option (direction/variant) means something else for another effect:
+  // it follows the effect it was chosen with
+  if (next.mode !== base.mode) merged.option = next.option
+  else if (fresh.mode !== base.mode) merged.option = fresh.option
+  return merged
 }

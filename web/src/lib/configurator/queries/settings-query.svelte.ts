@@ -86,10 +86,16 @@ export class SettingsQuery {
           // the profile these edits belong to, before anything is awaited
           const profile = this.#profile
           const fresh = await this.#keyboard.getLighting()
-          const merged = mergeLighting(base, fresh, normalizeLighting(next))
-          const stored = normalizeLighting(merged)
+          const wanted = normalizeLighting(next)
+          const stored = normalizeLighting(mergeLighting(base, fresh, wanted))
           await this.#keyboard.setLighting(stored, profile)
-          if (!sameValue(stored, merged))
+          const keys = Object.keys(wanted) as (keyof Lighting)[]
+          const dropped = keys.some(
+            (k) =>
+              !sameValue(wanted[k], base[k]) &&
+              !sameValue(stored[k], wanted[k]),
+          )
+          if (dropped)
             throw new Error(
               "Lighting: the keyboard's effect was changed meanwhile and can't store every edit; the rest were applied.",
             )

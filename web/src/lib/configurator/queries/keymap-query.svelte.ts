@@ -87,7 +87,9 @@ export class KeymapQuery {
         },
         write: async (base, next) => {
           const profile = this.#profile
-          const fn = this.#fn
+          // Fn edits go to the layer they were made for; if the keyboard
+          // moved on, the checked write refuses them
+          const fn = this.#draftFn ?? this.#fn
           if ((await this.#keyboard.getProfile()) !== profile)
             throw new Error(
               "The keyboard switched profile; nothing was written.",

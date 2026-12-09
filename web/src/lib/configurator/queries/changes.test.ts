@@ -141,6 +141,28 @@ describe("merges", () => {
     })
   })
 
+  it("keeps the option with the effect it was chosen for", () => {
+    const l = {
+      mode: 1,
+      brightness: 4,
+      speed: 2,
+      option: 0,
+      rainbow: false,
+      rgb: [255, 0, 0] as [number, number, number],
+    }
+    // option staged for effect 1, but the keyboard switched to effect 2
+    const merged = mergeLighting(
+      l,
+      { ...l, mode: 2, option: 1 },
+      { ...l, option: 3 },
+    )
+    expect(merged).toMatchObject({ mode: 2, option: 1 })
+    // effect and option staged together go together
+    expect(
+      mergeLighting(l, { ...l, option: 1 }, { ...l, mode: 3, option: 0 }),
+    ).toMatchObject({ mode: 3, option: 0 })
+  })
+
   it("compares values regardless of property order", () => {
     expect(sameValue({ a: 1, b: 2 }, { b: 2, a: 1 })).toBe(true)
     expect(sameValue([{ a: 1 }], [{ a: 2 }])).toBe(false)
