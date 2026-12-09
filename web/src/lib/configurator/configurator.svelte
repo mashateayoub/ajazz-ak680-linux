@@ -21,7 +21,11 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     CalibrationState,
     calibrationStateContext,
   } from "./calibration/state.svelte"
-  import { setConfiguratorStateContext } from "./context.svelte"
+  import {
+    globalStateContext,
+    performanceStateContext,
+    setConfiguratorStateContext,
+  } from "./context.svelte"
   import ConfiguratorLayout from "./layout.svelte"
   import { setConfiguratorQueryContext } from "./queries"
   import { liveTravelQueryContext } from "./queries/live-travel-query.svelte"
@@ -46,6 +50,15 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   // stop background polling when the keyboard disconnects / the page changes
   const profileQuery = profileQueryContext.get()
   const liveTravelQuery = liveTravelQueryContext.get()
+  // one live-travel poller, shared by the Performance caps/scope and Calibration
+  const globalState = globalStateContext.get()
+  const performanceState = performanceStateContext.get()
+  $effect(() => {
+    liveTravelQuery.enabled =
+      globalState.tab === "calibration" ||
+      (globalState.tab === "performance" && performanceState.live)
+  })
+
   onDestroy(() => {
     profileQuery.dispose()
     liveTravelQuery.dispose()

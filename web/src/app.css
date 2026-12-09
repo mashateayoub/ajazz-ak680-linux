@@ -4,77 +4,102 @@
 
 @import "shadcn-svelte/tailwind.css";
 
-@import "@fontsource-variable/inter";
-
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * "Bench instrument" theme: graphite panels, one phosphor signal colour for
+ * anything live or selected, amber for release points, mono readouts.
+ */
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --radius: 0.5rem;
+  --background: oklch(0.975 0.004 95);
+  --foreground: oklch(0.2 0.012 255);
+  --card: oklch(0.995 0.002 95);
+  --card-foreground: oklch(0.2 0.012 255);
+  --popover: oklch(0.995 0.002 95);
+  --popover-foreground: oklch(0.2 0.012 255);
+  --primary: oklch(0.56 0.16 152);
+  --primary-foreground: oklch(0.99 0.01 152);
+  --secondary: oklch(0.93 0.006 95);
+  --secondary-foreground: oklch(0.24 0.012 255);
+  --muted: oklch(0.93 0.006 95);
+  --muted-foreground: oklch(0.5 0.012 255);
+  --accent: oklch(0.92 0.02 152);
+  --accent-foreground: oklch(0.24 0.012 255);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --border: oklch(0.2 0.012 255 / 12%);
+  --input: oklch(0.2 0.012 255 / 16%);
+  --ring: oklch(0.56 0.16 152);
+  --chart-1: oklch(0.56 0.16 152);
+  --chart-2: oklch(0.7 0.16 70);
+  --chart-3: oklch(0.6 0.2 25);
+  --chart-4: oklch(0.55 0.12 250);
+  --chart-5: oklch(0.45 0.012 255);
+  --sidebar: oklch(0.955 0.005 95);
+  --sidebar-foreground: oklch(0.2 0.012 255);
+  --sidebar-primary: oklch(0.56 0.16 152);
+  --sidebar-primary-foreground: oklch(0.99 0.01 152);
+  --sidebar-accent: oklch(0.91 0.008 95);
+  --sidebar-accent-foreground: oklch(0.2 0.012 255);
+  --sidebar-border: oklch(0.2 0.012 255 / 10%);
+  --sidebar-ring: oklch(0.56 0.16 152);
+
+  /* instrument tokens */
+  --signal: oklch(0.6 0.17 152);
+  --release: oklch(0.66 0.16 62);
+  --deadzone: oklch(0.6 0.2 25);
+  --grid-line: oklch(0.2 0.012 255 / 6%);
+  --cap-top: oklch(0.985 0.003 95);
+  --cap-top-hi: oklch(1 0 0);
+  --cap-side: oklch(0.86 0.006 95);
+  --cap-side-lo: oklch(0.78 0.008 95);
+  --cap-legend: oklch(0.28 0.012 255);
+  --cap-shadow: oklch(0.2 0.012 255 / 22%);
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --background: oklch(0.155 0.008 255);
+  --foreground: oklch(0.94 0.006 255);
+  --card: oklch(0.195 0.01 255);
+  --card-foreground: oklch(0.94 0.006 255);
+  --popover: oklch(0.205 0.01 255);
+  --popover-foreground: oklch(0.94 0.006 255);
+  --primary: oklch(0.87 0.19 152);
+  --primary-foreground: oklch(0.2 0.04 152);
+  --secondary: oklch(0.245 0.01 255);
+  --secondary-foreground: oklch(0.94 0.006 255);
+  --muted: oklch(0.235 0.01 255);
+  --muted-foreground: oklch(0.66 0.012 255);
+  --accent: oklch(0.27 0.03 152);
+  --accent-foreground: oklch(0.94 0.006 255);
+  --destructive: oklch(0.68 0.2 25);
+  --border: oklch(1 0 0 / 8%);
+  --input: oklch(1 0 0 / 12%);
+  --ring: oklch(0.87 0.19 152 / 60%);
+  --chart-1: oklch(0.87 0.19 152);
+  --chart-2: oklch(0.8 0.15 70);
+  --chart-3: oklch(0.68 0.2 25);
+  --chart-4: oklch(0.7 0.12 250);
+  --chart-5: oklch(0.55 0.012 255);
+  --sidebar: oklch(0.135 0.008 255);
+  --sidebar-foreground: oklch(0.94 0.006 255);
+  --sidebar-primary: oklch(0.87 0.19 152);
+  --sidebar-primary-foreground: oklch(0.2 0.04 152);
+  --sidebar-accent: oklch(0.22 0.012 255);
+  --sidebar-accent-foreground: oklch(0.97 0.006 255);
+  --sidebar-border: oklch(1 0 0 / 7%);
+  --sidebar-ring: oklch(0.87 0.19 152 / 60%);
+
+  --signal: oklch(0.87 0.19 152);
+  --release: oklch(0.8 0.15 70);
+  --deadzone: oklch(0.68 0.2 25);
+  --grid-line: oklch(1 0 0 / 4%);
+  --cap-top: oklch(0.285 0.01 255);
+  --cap-top-hi: oklch(0.33 0.01 255);
+  --cap-side: oklch(0.215 0.01 255);
+  --cap-side-lo: oklch(0.17 0.01 255);
+  --cap-legend: oklch(0.9 0.006 255);
+  --cap-shadow: oklch(0 0 0 / 55%);
 }
 
 @theme inline {
@@ -113,7 +138,9 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
-  --font-sans: "Inter Variable", sans-serif;
+  --color-signal: var(--signal);
+  --color-release: var(--release);
+  --color-deadzone: var(--deadzone);
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
@@ -132,6 +159,176 @@
 }
 
 @theme {
-  --font-sans: "Geist Variable", sans-serif;
-  --font-mono: "Geist Mono Variable", monospace;
+  --font-sans: "IBM Plex Sans Variable", ui-sans-serif, sans-serif;
+  --font-display: "Chakra Petch", "IBM Plex Sans Variable", sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --animate-rise: rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-tab-in: tab-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(0.6em) scale(0.96);
+    }
+  }
+  @keyframes tab-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+}
+
+/* measurement-paper backdrop for the work area */
+@utility bench-grid {
+  background-color: var(--background);
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 24px 24px;
+  background-position: -1px -1px;
+}
+
+/* tabular mono numbers for every measured value */
+@utility readout {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  letter-spacing: -0.01em;
+}
+
+/*
+ * Keycap. Sized in em by the keyboard renderer (1u = 4em). The skirt is the
+ * button itself, the top face is ::before; --press (0..1) sinks the face and
+ * lights it with the signal colour, so live travel reads at a glance.
+ */
+@layer components {
+  .keycap {
+    --press: 0;
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    border-radius: 0.42em;
+    color: var(--cap-legend);
+    font-family: var(--font-display);
+    font-weight: 500;
+    line-height: 1em;
+    white-space: pre-wrap;
+    background: linear-gradient(180deg, var(--cap-side), var(--cap-side-lo));
+    box-shadow:
+      0 0.12em 0.18em var(--cap-shadow),
+      inset 0 0 0 1px oklch(1 0 0 / 4%);
+    padding-bottom: 0.22em;
+    transition:
+      box-shadow 160ms ease,
+      transform 160ms ease;
+    cursor: pointer;
+    outline: none;
+  }
+  .keycap::before {
+    content: "";
+    position: absolute;
+    inset: 0.12em 0.18em 0.34em;
+    z-index: -1;
+    border-radius: 0.32em;
+    background:
+      radial-gradient(
+        120% 90% at 50% 100%,
+        color-mix(
+          in oklch,
+          var(--signal) calc(var(--press) * 55%),
+          transparent
+        ),
+        transparent 70%
+      ),
+      linear-gradient(180deg, var(--cap-top-hi), var(--cap-top));
+    box-shadow: 0 0.04em 0 oklch(1 0 0 / 6%) inset;
+    transform: translateY(calc(var(--press) * 0.16em));
+    transition:
+      transform 70ms linear,
+      background-color 160ms ease;
+  }
+  .keycap > * {
+    transform: translateY(calc(var(--press) * 0.16em));
+    transition: transform 70ms linear;
+  }
+  .keycap:hover::before {
+    background:
+      radial-gradient(
+        120% 90% at 50% 100%,
+        color-mix(
+          in oklch,
+          var(--signal) calc(var(--press) * 55% + 8%),
+          transparent
+        ),
+        transparent 70%
+      ),
+      linear-gradient(180deg, var(--cap-top-hi), var(--cap-top));
+  }
+  .keycap:focus-visible {
+    box-shadow:
+      0 0 0 0.08em var(--background),
+      0 0 0 0.16em var(--ring);
+  }
+  .keycap[data-state="on"],
+  .keycap[aria-pressed="true"] {
+    box-shadow:
+      0 0 0 0.07em var(--signal),
+      0 0 0.9em -0.1em color-mix(in oklch, var(--signal) 45%, transparent),
+      0 0.12em 0.18em var(--cap-shadow);
+  }
+  .keycap[data-state="on"]::before,
+  .keycap[aria-pressed="true"]::before {
+    background:
+      radial-gradient(
+        120% 90% at 50% 100%,
+        color-mix(
+          in oklch,
+          var(--signal) calc(var(--press) * 55% + 14%),
+          transparent
+        ),
+        transparent 75%
+      ),
+      linear-gradient(180deg, var(--cap-top-hi), var(--cap-top));
+  }
+  /* lighting preview: --led tints the face, glows underneath, lights legends */
+  .keycap.led {
+    color: color-mix(in oklch, var(--led) 70%, var(--cap-legend));
+    box-shadow:
+      0 0 0.9em -0.2em var(--led),
+      0 0.12em 0.18em var(--cap-shadow);
+    cursor: default;
+  }
+  .keycap.led::before {
+    background:
+      radial-gradient(
+        120% 100% at 50% 115%,
+        color-mix(in oklch, var(--led) 40%, transparent),
+        transparent 75%
+      ),
+      linear-gradient(180deg, var(--cap-top-hi), var(--cap-top));
+  }
+  .keycap:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+}
+
+/* a tab panel replays this every time it is shown (display: none -> block) */
+[role="tabpanel"][data-state="active"] {
+  animation: var(--animate-tab-in);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+  }
 }

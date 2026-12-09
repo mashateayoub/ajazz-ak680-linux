@@ -17,13 +17,15 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import { RAPID_TRIGGER } from "$lib/ajazz/protocol"
   import DistanceSlider from "$lib/components/distance-slider.svelte"
   import FixedScrollArea from "$lib/components/fixed-scroll-area.svelte"
-  import Switch from "$lib/components/switch.svelte"
+  import { Switch } from "$lib/components/ui/switch"
   import { mmToUnits } from "$lib/distance"
   import { keyboardContext } from "$lib/keyboard"
   import { performanceStateContext } from "../context.svelte"
   import { travelQueryContext } from "../queries/travel-query.svelte"
+  import TravelScope from "./travel-scope.svelte"
 
-  const { keys } = $derived(performanceStateContext.get())
+  const perf = performanceStateContext.get()
+  const { keys } = $derived(perf)
   const limits = keyboardContext.get().metadata.travel
 
   const travelQuery = travelQueryContext.get()
@@ -43,84 +45,131 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   const step = mmToUnits(limits.step)
 </script>
 
-<div class="grid size-full grid-cols-[minmax(0,1fr)_24rem]">
-  <FixedScrollArea class="flex flex-col gap-4 p-4">
+<div
+  class="grid size-full grid-cols-[minmax(0,1fr)_minmax(20rem,25rem)] gap-4 p-4"
+>
+  <TravelScope />
+  <FixedScrollArea class="flex flex-col gap-5 pr-3">
+    <!-- Rapid Trigger: the headline switch -->
+    <label
+      class="group flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors {rtEnabled
+        ? 'border-signal/50 bg-signal/10'
+        : 'bg-card/60'} {disabled ? 'pointer-events-none opacity-50' : ''}"
+    >
+      <div class="grid flex-1 gap-0.5">
+        <span
+          class="font-display text-sm font-semibold tracking-[0.12em] uppercase"
+        >
+          Rapid Trigger
+        </span>
+        <span class="text-xs text-muted-foreground">
+          Press and release follow the key's direction, not fixed depths.
+        </span>
+      </div>
+      <Switch
+        checked={rtEnabled}
+        {disabled}
+        onCheckedChange={(v) => travelQuery.setRapidTrigger(selected, v)}
+      />
+    </label>
+
     <DistanceSlider
+      accent="var(--signal)"
       bind:committed={
         () => first?.actuation ?? 200,
         (v) => travelQuery.set(selected, { actuation: v })
       }
+      bind:value={
+        () => perf.draft.actuation ?? 0, (v) => (perf.draft.actuation = v)
+      }
       description={rtEnabled
-        ? "Rapid Trigger starts working once the key passes this depth."
-        : "How deep the key must go before a press is registered."}
+        ? "Rapid Trigger works below this depth; above it the key is always released."
+        : "How deep the key goes before a press registers."}
       {disabled}
       max={travelMax}
       min={travelMin}
       {step}
-      title="Actuation Point"
+      title={rtEnabled ? "Rapid Trigger start" : "Actuation point"}
     />
+    {#if rtEnabled}
+      <div class="grid animate-tab-in gap-5">
+        <DistanceSlider
+          accent="var(--signal)"
+          bind:committed={
+            () => first?.rtPress ?? 50,
+            (v) => travelQuery.set(selected, { rtPress: v })
+          }
+          bind:value={
+            () => perf.draft.rtPress ?? 0, (v) => (perf.draft.rtPress = v)
+          }
+          description="Downward movement that registers a new press."
+          {disabled}
+          max={mmToUnits(limits.rtMax)}
+          min={mmToUnits(limits.rtMin)}
+          step={1}
+          title="Press sensitivity"
+        />
+        <DistanceSlider
+          accent="var(--release)"
+          bind:committed={
+            () => first?.rtRelease ?? 50,
+            (v) => travelQuery.set(selected, { rtRelease: v })
+          }
+          bind:value={
+            () => perf.draft.rtRelease ?? 0, (v) => (perf.draft.rtRelease = v)
+          }
+          description="Upward movement that registers a release."
+          {disabled}
+          max={mmToUnits(limits.rtMax)}
+          min={mmToUnits(limits.rtMin)}
+          step={1}
+          title="Release sensitivity"
+        />
+      </div>
+    {:else}
+      <DistanceSlider
+        accent="var(--release)"
+        bind:committed={
+          () => first?.release ?? 200,
+          (v) => travelQuery.set(selected, { release: v })
+        }
+        bind:value={
+          () => perf.draft.release ?? 0, (v) => (perf.draft.release = v)
+        }
+        description="The key releases once it rises above this depth."
+        {disabled}
+        max={travelMax}
+        min={travelMin}
+        {step}
+        title="Release point"
+      />
+    {/if}
     <DistanceSlider
-      bind:committed={
-        () => first?.release ?? 200,
-        (v) => travelQuery.set(selected, { release: v })
-      }
-      description="Depth at which the key is released again (without Rapid Trigger)."
-      {disabled}
-      max={travelMax}
-      min={travelMin}
-      {step}
-      title="Release Point"
-    />
-    <DistanceSlider
-      bind:committed={
-        () => first?.rtPress ?? 50,
-        (v) => travelQuery.set(selected, { rtPress: v })
-      }
-      description="How far the key must move down again to register a new press."
-      disabled={disabled || !rtEnabled}
-      max={mmToUnits(limits.rtMax)}
-      min={mmToUnits(limits.rtMin)}
-      step={1}
-      title="Rapid Trigger Press Sensitivity"
-    />
-    <DistanceSlider
-      bind:committed={
-        () => first?.rtRelease ?? 50,
-        (v) => travelQuery.set(selected, { rtRelease: v })
-      }
-      description="How far the key must move up to register a release."
-      disabled={disabled || !rtEnabled}
-      max={mmToUnits(limits.rtMax)}
-      min={mmToUnits(limits.rtMin)}
-      step={1}
-      title="Rapid Trigger Release Sensitivity"
-    />
-    <DistanceSlider
+      accent="var(--deadzone)"
       bind:committed={
         () => first?.deadZone ?? 30,
         (v) => travelQuery.set(selected, { deadZone: v })
       }
-      description="Ignore the last part of the travel near the bottom, so bottoming out cannot cause stray releases."
+      bind:value={
+        () => perf.draft.deadZone ?? 0, (v) => (perf.draft.deadZone = v)
+      }
+      description="Ignored travel at the bottom, so bottoming out cannot cause stray releases."
       {disabled}
       max={mmToUnits(limits.deadZoneMax)}
       min={0}
       step={mmToUnits(limits.deadZoneStep)}
-      title="Bottom Dead Zone"
+      title="Bottom dead zone"
     />
-  </FixedScrollArea>
-  <FixedScrollArea class="flex flex-col gap-4 p-4">
-    <Switch
-      bind:checked={
-        () => rtEnabled, (v) => travelQuery.setRapidTrigger(selected, v)
-      }
-      description="Register presses and releases from the direction the key moves instead of fixed depths."
-      {disabled}
-      id="rapid-trigger"
-      title="Enable Rapid Trigger"
-    />
-    <p class="text-sm text-muted-foreground">
-      Settings apply to the selected keys of the active profile. When several
-      keys are selected, the sliders show the first one.
+    <p class="text-xs text-muted-foreground">
+      {#if disabled}
+        Select keys on the board (drag to select several) to edit them.
+      {:else}
+        Editing {selected.length}
+        {selected.length === 1 ? "key" : "keys"} on the active profile{selected.length >
+        1
+          ? "; values shown are the first key's"
+          : ""}.
+      {/if}
     </p>
   </FixedScrollArea>
 </div>

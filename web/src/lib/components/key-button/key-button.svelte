@@ -18,13 +18,10 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import type { Snippet } from "svelte"
   import type { HTMLButtonAttributes } from "svelte/elements"
   import { tv, type VariantProps } from "tailwind-variants"
-  import { toggleVariants } from "../ui/toggle"
 
+  // .keycap (app.css) draws the cap; --press sinks and lights it (0..1)
   const keyButtonVariants = tv({
-    base: cn(
-      toggleVariants({ variant: "outline" }),
-      "size-full flex-col gap-0 p-0 text-[length:inherit] leading-[1em] whitespace-pre-wrap data-[state=on]:bg-muted [&_svg:not([class*='size-'])]:size-[1em]",
-    ),
+    base: "keycap gap-0 p-0 text-[length:inherit] [&_svg:not([class*='size-'])]:size-[1em]",
     variants: {
       size: {
         default: "[&_span]:text-[length:0.875em]",
@@ -40,15 +37,20 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     ref = $bindable(null),
     size = "default",
     child,
+    press = 0,
+    style,
     ...props
   }: WithElementRef<HTMLButtonAttributes> &
     VariantProps<typeof keyButtonVariants> & {
       child?: Snippet<[{ props: Record<string, unknown> }]>
+      /** live key depth, 0 (rest) .. 1 (bottomed out) */
+      press?: number
     } = $props()
 
   const mergedProps = $derived({
     children,
     class: cn(keyButtonVariants({ size }), className),
+    style: `--press: ${Math.max(0, Math.min(1, press)).toFixed(3)};${style ?? ""}`,
     ...props,
   })
 </script>

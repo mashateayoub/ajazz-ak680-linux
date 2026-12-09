@@ -24,7 +24,9 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 {#each sidebarTabGroups as { group, tabs } (group)}
   <Sidebar.Group>
-    <Sidebar.GroupLabel class="truncate">
+    <Sidebar.GroupLabel
+      class="truncate font-display text-[10px] tracking-[0.2em] uppercase"
+    >
       {group}
     </Sidebar.GroupLabel>
     <Sidebar.Menu>
@@ -33,6 +35,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
           <Tabs.Trigger {value}>
             {#snippet child({ props })}
               <Sidebar.MenuButton
+                class="relative transition-colors before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:scale-y-0 before:rounded-full before:bg-signal before:transition-transform data-active:text-signal data-active:before:scale-y-100 [&>svg]:transition-colors"
                 isActive={tab === value}
                 tooltipContent={label}
                 {...props}

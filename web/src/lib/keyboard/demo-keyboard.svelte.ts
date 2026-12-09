@@ -157,11 +157,21 @@ export class DemoKeyboard implements Keyboard {
     this.#ensure(profile)
     this.#mode = { ...mode }
   }
+  /** A strafing player: W held with Rapid Trigger jitter, A/D tapped in turn. */
   async liveTravel() {
-    const t = performance.now() / 400
-    return [...Array(P.MATRIX_SIZE)].map((_, i) =>
-      Math.max(0, Math.round(175 + 175 * Math.sin(t + i / 3))),
-    )
+    await new Promise((r) => setTimeout(r, 40))
+    const t = performance.now() / 1000
+    const tap = (phase: number) => {
+      const p = (t + phase) % 1.4
+      return p < 0.5
+        ? Math.round(330 * Math.sin((Math.PI * p) / 0.5) ** 0.7)
+        : 0
+    }
+    const out = new Array<number>(P.MATRIX_SIZE).fill(0)
+    out[14] = Math.round(250 + 60 * Math.sin(t * 5) + 25 * Math.sin(t * 13)) // W
+    out[9] = tap(0) // A
+    out[21] = tap(0.7) // D
+    return out
   }
   async calibrateRest() {}
   async calibrateTravel() {}

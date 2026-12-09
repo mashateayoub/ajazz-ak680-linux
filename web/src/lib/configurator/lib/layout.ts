@@ -38,20 +38,23 @@ export type SidebarTabGroup = {
 
 export const sidebarTabGroups: SidebarTabGroup[] = [
   {
-    group: "Profiles",
-    tabs: [{ label: "Profiles", value: "profiles", icon: Grid2x2Icon }],
-  },
-  {
-    group: "Keyboard Configuration",
+    group: "Configure",
     tabs: [
+      { label: "Profiles", value: "profiles", icon: Grid2x2Icon },
       { label: "Remap", value: "remap", icon: PencilIcon },
       { label: "Performance", value: "performance", icon: GaugeIcon },
-      { label: "Calibration", value: "calibration", icon: CrosshairIcon },
       { label: "Lighting", value: "lighting", icon: LightbulbIcon },
     ],
   },
   {
-    group: "Settings",
-    tabs: [{ label: "Settings", value: "settings", icon: SettingsIcon }],
+    group: "Maintain",
+    tabs: [
+      { label: "Calibration", value: "calibration", icon: CrosshairIcon },
+      { label: "Settings", value: "settings", icon: SettingsIcon },
+    ],
   },
 ]
+
+export const tabLabel = (value: ConfiguratorTabs) =>
+  sidebarTabGroups.flatMap((g) => g.tabs).find((t) => t.value === value)
+    ?.label ?? value

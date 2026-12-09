@@ -34,23 +34,32 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     {#if !travel}
       <KeyButton.Skeleton />
     {:else}
-      {@const pct = Math.min(100, (100 * travel[key]) / full)}
       {@const deepest = calibration.deepest.get(key) ?? 0}
+      {@const done = calibration.step === "travel" && deepest >= DONE}
       <KeyButton.Root
-        class={[
-          "relative overflow-hidden",
-          calibration.step === "travel" &&
-            deepest >= DONE &&
-            "ring-2 ring-green-500",
-        ]
-          .filter(Boolean)
-          .join(" ")}
+        class={done
+          ? "shadow-[0_0_0_0.07em_var(--signal),0_0_0.8em_-0.1em_var(--signal)]"
+          : ""}
+        press={travel[key] / full}
       >
         <span
-          class="pointer-events-none absolute inset-x-0 bottom-0 bg-primary/25"
-          style:height="{pct}%"
-        ></span>
-        <span class="relative">{displayTravel(travel[key])}</span>
+          class="readout {travel[key] > 0
+            ? 'font-semibold'
+            : 'text-muted-foreground/60'}"
+        >
+          {displayTravel(travel[key])}
+        </span>
+        {#if calibration.step === "travel"}
+          <!-- deepest point reached so far -->
+          <div
+            class="absolute inset-x-[0.5em] bottom-[0.42em] h-[0.12em] overflow-hidden rounded-full bg-black/30"
+          >
+            <div
+              class="h-full rounded-full {done ? 'bg-signal' : 'bg-release'}"
+              style:width="{Math.min(100, (100 * deepest) / DONE)}%"
+            ></div>
+          </div>
+        {/if}
       </KeyButton.Root>
     {/if}
   {/snippet}
