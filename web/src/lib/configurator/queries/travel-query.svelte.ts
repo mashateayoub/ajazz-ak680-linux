@@ -17,12 +17,15 @@ import type { KeyTravel } from "$lib/ajazz/device"
 import { RAPID_TRIGGER, type MagnetismMode } from "$lib/ajazz/protocol"
 import { keyboardContext } from "$lib/keyboard"
 import { Context, resource, type ResourceReturn } from "runed"
-import { optimisticUpdate } from "."
 import { globalStateContext } from "../context.svelte"
+import { describeMode, describeTravel, travelWrites } from "./changes"
+import { pendingChangesContext, Staged } from "./staged.svelte"
 
 export class TravelQuery {
   travel: ResourceReturn<KeyTravel[]>
   mode: ResourceReturn<MagnetismMode>
+  stagedTravel: Staged<KeyTravel[]>
+  stagedMode: Staged<MagnetismMode>
 
   #keyboard = keyboardContext.get()
   #profile = $derived(globalStateContext.get().profile)
@@ -36,44 +39,69 @@ export class TravelQuery {
       () => ({ profile: this.#profile }),
       () => this.#keyboard.getMagnetismMode(),
     )
+    const pending = pendingChangesContext.get()
+    const { metadata } = this.#keyboard
+    const name = (key: number) => metadata.keyNames[String(key)] ?? `key ${key}`
+    // the preset first: it rewrites the per-key values on the keyboard
+    this.stagedMode = pending.register(
+      new Staged(this.mode, {
+        label: "Performance",
+        perProfile: true,
+        describe: describeMode,
+        write: (_, next) =>
+          this.#keyboard.setMagnetismMode(next, this.#profile),
+        // show the preset's per-key values (unless per-key edits follow)
+        after: () => {
+          if (!this.stagedTravel.dirty) this.travel.refetch()
+        },
+      }),
+    )
+    this.stagedTravel = pending.register(
+      new Staged(this.travel, {
+        label: "Performance",
+        perProfile: true,
+        describe: (base, next) => describeTravel(base, next, name),
+        write: async (base, next) => {
+          const profile = this.#profile
+          for (const w of travelWrites(base, next)) {
+            if (w.kind === "value")
+              await this.#keyboard.setTravel({
+                keys: w.keys,
+                patch: { [w.field]: w.value } as Partial<KeyTravel>,
+                profile,
+              })
+            else
+              await this.#keyboard.setRapidTrigger({
+                keys: w.keys,
+                enabled: w.enabled,
+                profile,
+              })
+          }
+        },
+      }),
+    )
   }
 
-  async setRapidTrigger(keys: number[], enabled: boolean) {
+  setRapidTrigger(keys: number[], enabled: boolean) {
     if (keys.length === 0) return
-    const profile = this.#profile
     const bit = (m: number) =>
       enabled ? m | RAPID_TRIGGER : m & ~RAPID_TRIGGER & 0xff
-    await optimisticUpdate({
-      resource: this.travel,
-      optimisticFn: (current) =>
-        current.map((t, i) =>
-          keys.includes(i) ? { ...t, mode: bit(t.mode) } : t,
-        ),
-      updateFn: () =>
-        this.#keyboard.setRapidTrigger({ keys, enabled, profile }),
-    })
+    this.stagedTravel.stage((current) =>
+      current.map((t, i) =>
+        keys.includes(i) ? { ...t, mode: bit(t.mode) } : t,
+      ),
+    )
   }
 
-  async set(keys: number[], patch: Partial<Omit<KeyTravel, "mode">>) {
+  set(keys: number[], patch: Partial<Omit<KeyTravel, "mode">>) {
     if (keys.length === 0) return
-    const profile = this.#profile
-    await optimisticUpdate({
-      resource: this.travel,
-      optimisticFn: (current) =>
-        current.map((t, i) => (keys.includes(i) ? { ...t, ...patch } : t)),
-      updateFn: () => this.#keyboard.setTravel({ keys, patch, profile }),
-    })
+    this.stagedTravel.stage((current) =>
+      current.map((t, i) => (keys.includes(i) ? { ...t, ...patch } : t)),
+    )
   }
 
-  async setMode(mode: MagnetismMode) {
-    const profile = this.#profile
-    await optimisticUpdate({
-      resource: this.mode,
-      optimisticFn: () => mode,
-      updateFn: () => this.#keyboard.setMagnetismMode(mode, profile),
-    })
-    // presets change the per-key values on the keyboard
-    this.travel.refetch()
+  setMode(mode: MagnetismMode) {
+    this.stagedMode.stage(() => mode)
   }
 }
 

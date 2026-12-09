@@ -56,6 +56,12 @@ this program. If not, see <https://www.gnu.org/licenses/>.
       value = committed
     }
   })
+
+  // Only the user's drag or arrow keys are drafts. The slider also reports
+  // changes it makes itself (clamping to `min` when the selection changes),
+  // which must not show up as a preview.
+  let interacting = false
+  const startInteraction = () => (interacting = true)
 </script>
 
 <div
@@ -87,8 +93,11 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     {disabled}
     {min}
     {max}
-    onValueChange={(v) => onDraft?.(v)}
+    onkeydowncapture={startInteraction}
+    onpointerdowncapture={startInteraction}
+    onValueChange={(v) => interacting && onDraft?.(v)}
     onValueCommit={(v) => {
+      interacting = false
       committed = v
       onCommit?.(v)
       onDraft?.(undefined)

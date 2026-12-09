@@ -20,6 +20,7 @@ import { toast } from "svelte-sonner"
 import { globalStateContext } from "../context.svelte"
 import { keymapQueryContext } from "./keymap-query.svelte"
 import { settingsQueryContext } from "./settings-query.svelte"
+import { pendingChangesContext } from "./staged.svelte"
 import { travelQueryContext } from "./travel-query.svelte"
 
 /** The profile can also be switched on the keyboard (Fn shortcut): poll it. */
@@ -34,6 +35,7 @@ export class ProfileQuery {
   #keymapQuery = keymapQueryContext.get()
   #travelQuery = travelQueryContext.get()
   #settingsQuery = settingsQueryContext.get()
+  #pending = pendingChangesContext.get()
 
   #timers: Record<string, ReturnType<typeof setTimeout>> = {}
   #disposed = false
@@ -66,8 +68,13 @@ export class ProfileQuery {
         try {
           const ret = await this.#keyboard.getProfile()
           // follow on-keyboard profile switches
-          if (ret !== this.#globalState.profile)
+          if (ret !== this.#globalState.profile) {
+            if (this.#pending.forgetProfile())
+              toast.info(
+                `The keyboard switched to profile ${ret + 1}; unapplied changes for the previous profile were dropped.`,
+              )
             this.#globalState.setProfile(ret)
+          }
           return ret
         } finally {
           this.#later(
@@ -111,6 +118,12 @@ export class ProfileQuery {
   async activate(profile: number) {
     if (this.locks > 0) {
       toast.error("Wait until the import or export has finished.")
+      return
+    }
+    if (this.#pending.dirty) {
+      toast.info(
+        "Apply or discard your pending changes before switching profile.",
+      )
       return
     }
     try {

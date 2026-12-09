@@ -17,14 +17,18 @@ import type { KeyboardOptions, Lighting, SleepTimes } from "$lib/ajazz/protocol"
 import { keyboardContext } from "$lib/keyboard"
 import { Context, resource, type ResourceReturn } from "runed"
 import { toast } from "svelte-sonner"
-import { optimisticUpdate } from "."
 import { globalStateContext } from "../context.svelte"
+import { describeLighting, describeOptions, describeSleep } from "./changes"
 import { keymapQueryContext } from "./keymap-query.svelte"
+import { pendingChangesContext, Staged } from "./staged.svelte"
 
 export class SettingsQuery {
   lighting: ResourceReturn<Lighting>
   sleep: ResourceReturn<SleepTimes>
   options: ResourceReturn<KeyboardOptions>
+  stagedLighting: Staged<Lighting>
+  stagedSleep: Staged<SleepTimes>
+  stagedOptions: Staged<KeyboardOptions>
 
   #keyboard = keyboardContext.get()
   #profile = $derived(globalStateContext.get().profile)
@@ -48,6 +52,33 @@ export class SettingsQuery {
       () => {},
       () => this.#keyboard.getKeyboardOptions(),
     )
+    const pending = pendingChangesContext.get()
+    this.stagedLighting = pending.register(
+      new Staged(this.lighting, {
+        label: "Lighting",
+        perProfile: true,
+        describe: describeLighting,
+        write: (_, next) => this.#keyboard.setLighting(next, this.#profile),
+      }),
+    )
+    this.stagedSleep = pending.register(
+      new Staged(this.sleep, {
+        label: "Power",
+        perProfile: false,
+        describe: describeSleep,
+        write: (_, next) => this.#keyboard.setSleepTimes(next),
+      }),
+    )
+    this.stagedOptions = pending.register(
+      new Staged(this.options, {
+        label: "Input",
+        perProfile: false,
+        describe: describeOptions,
+        write: (_, next) => this.#keyboard.setKeyboardOptions(next),
+        // the Fn layer shown in Remap depends on the OS mode / Fn index
+        after: () => this.#keymapQuery.keymap.refetch(),
+      }),
+    )
   }
 
   /** Profile the loaded lighting belongs to (null while loading). */
@@ -58,37 +89,22 @@ export class SettingsQuery {
     return this.lightingProfile === this.#profile && !this.lighting.loading
   }
 
-  async setLighting(lighting: Lighting) {
-    const profile = this.#profile
-    // a full lighting write built from another profile's values would
-    // replace this profile's effect/colour too
+  setLighting(lighting: Lighting) {
+    // an edit built from another profile's values would replace this
+    // profile's effect/colour too
     if (!this.lightingReady) {
       toast.info("Lighting is still loading; try again in a moment.")
       return false
     }
-    return optimisticUpdate({
-      resource: this.lighting,
-      optimisticFn: () => lighting,
-      updateFn: () => this.#keyboard.setLighting(lighting, profile),
-    })
+    return this.stagedLighting.stage(() => lighting)
   }
 
   setSleep(times: SleepTimes) {
-    return optimisticUpdate({
-      resource: this.sleep,
-      optimisticFn: () => times,
-      updateFn: () => this.#keyboard.setSleepTimes(times),
-    })
+    return this.stagedSleep.stage(() => times)
   }
 
-  async setOptions(options: KeyboardOptions) {
-    await optimisticUpdate({
-      resource: this.options,
-      optimisticFn: () => options,
-      updateFn: () => this.#keyboard.setKeyboardOptions(options),
-    })
-    // the Fn layer shown in Remap depends on the OS mode / Fn index
-    this.#keymapQuery.keymap.refetch()
+  setOptions(options: KeyboardOptions) {
+    return this.stagedOptions.stage(() => options)
   }
 }
 

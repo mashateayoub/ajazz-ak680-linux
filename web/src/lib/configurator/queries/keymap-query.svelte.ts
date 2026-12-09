@@ -15,15 +15,17 @@
 
 import type { Keycode } from "$lib/ajazz/protocol"
 import { keyboardContext, type FnContext } from "$lib/keyboard"
-import { isProtectedKeycode } from "$lib/keycodes"
+import { getKeycodeMetadata, isProtectedKeycode } from "$lib/keycodes"
 import { Context, resource, type ResourceReturn } from "runed"
 import { toast } from "svelte-sonner"
-import { optimisticUpdate } from "."
 import { globalStateContext } from "../context.svelte"
+import { describeKeymap, keymapWrites } from "./changes"
+import { pendingChangesContext, Staged } from "./staged.svelte"
 
 export class KeymapQuery {
   /** [base layer, Fn layer], one keycode per matrix slot */
   keymap: ResourceReturn<Keycode[][]>
+  staged: Staged<Keycode[][]>
 
   #keyboard = keyboardContext.get()
   #profile = $derived(globalStateContext.get().profile)
@@ -48,6 +50,33 @@ export class KeymapQuery {
         return keymap
       },
     )
+    const { metadata } = this.#keyboard
+    this.staged = pendingChangesContext.get().register(
+      new Staged(this.keymap, {
+        label: "Remap",
+        perProfile: true,
+        describe: (base, next) =>
+          describeKeymap(
+            base,
+            next,
+            (key) => metadata.keyNames[String(key)] ?? `key ${key}`,
+            (keycode) => getKeycodeMetadata(keycode).name,
+          ),
+        write: async (base, next) => {
+          const profile = this.#profile
+          const fn = this.#fn
+          if ((await this.#keyboard.getProfile()) !== profile)
+            throw new Error(
+              "The keyboard switched profile; nothing was written.",
+            )
+          for (const c of keymapWrites(base, next)) {
+            if (this.#profile !== profile)
+              throw new Error("Profile changed during the update; stopped.")
+            await this.#keyboard.setKey({ ...c, profile, fn })
+          }
+        },
+      }),
+    )
   }
 
   /**
@@ -61,12 +90,8 @@ export class KeymapQuery {
     return false
   }
 
-  /** Returns true if the key was written. */
-  async set(params: {
-    layer: number
-    key: number
-    keycode: Keycode
-  }): Promise<boolean> {
+  /** Returns true if the change was staged. */
+  set(params: { layer: number; key: number; keycode: Keycode }): boolean {
     const { layer, key, keycode } = params
     if (!this.#ready()) return false
     const existing = this.keymap.current?.[layer]?.[key]
@@ -76,24 +101,18 @@ export class KeymapQuery {
       )
       return false
     }
-    const profile = this.#profile
-    const fn = this.#fn
-    return optimisticUpdate({
-      resource: this.keymap,
-      optimisticFn: (current) => {
-        const ret = current.map((row) => [...row])
-        ret[layer][key] = keycode
-        return ret
-      },
-      updateFn: () => this.#keyboard.setKey({ ...params, profile, fn }),
+    return this.staged.stage((current) => {
+      const ret = current.map((row) => [...row])
+      ret[layer][key] = keycode
+      return ret
     })
   }
 
   /**
-   * Several keys, one re-read at the end. All writes go to the profile shown
-   * when the call started; it stops if the keyboard switches profile meanwhile.
+   * Several keys at once (staged like single keys); bindings made in the
+   * official app are kept.
    */
-  async setMany(changes: { layer: number; key: number; keycode: Keycode }[]) {
+  setMany(changes: { layer: number; key: number; keycode: Keycode }[]) {
     if (!this.#ready()) return
     // keep bindings made in the official app
     changes = changes.filter(
@@ -101,25 +120,10 @@ export class KeymapQuery {
         !isProtectedKeycode(this.keymap.current?.[layer]?.[key] ?? 0),
     )
     if (changes.length === 0) return
-    const profile = this.#profile
-    await optimisticUpdate({
-      resource: this.keymap,
-      optimisticFn: (current) => {
-        const ret = current.map((row) => [...row])
-        for (const { layer, key, keycode } of changes) ret[layer][key] = keycode
-        return ret
-      },
-      updateFn: async () => {
-        if ((await this.#keyboard.getProfile()) !== profile) {
-          throw new Error("The keyboard switched profile; nothing was written.")
-        }
-        for (const c of changes) {
-          if (this.#profile !== profile) {
-            throw new Error("Profile changed during the update; stopped.")
-          }
-          await this.#keyboard.setKey({ ...c, profile, fn: this.#fn })
-        }
-      },
+    this.staged.stage((current) => {
+      const ret = current.map((row) => [...row])
+      for (const { layer, key, keycode } of changes) ret[layer][key] = keycode
+      return ret
     })
   }
 }

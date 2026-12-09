@@ -1,0 +1,111 @@
+import type { KeyTravel } from "$lib/ajazz/device"
+import { RAPID_TRIGGER } from "$lib/ajazz/protocol"
+import { describe, expect, it } from "vitest"
+import {
+  describeKeymap,
+  describeLighting,
+  describeTravel,
+  keyList,
+  keymapWrites,
+  travelWrites,
+} from "./changes"
+
+const key = (patch: Partial<KeyTravel> = {}): KeyTravel => ({
+  actuation: 120,
+  release: 120,
+  rtPress: 10,
+  rtRelease: 10,
+  deadZone: 0,
+  mode: 0,
+  ...patch,
+})
+const names = ["W", "A", "S", "D", "Q", "E", "R", "F"]
+const name = (k: number) => names[k] ?? `key ${k}`
+
+describe("travelWrites", () => {
+  it("writes nothing when nothing changed", () => {
+    const base = [key(), key()]
+    expect(
+      travelWrites(
+        base,
+        base.map((t) => ({ ...t })),
+      ),
+    ).toEqual([])
+  })
+
+  it("groups keys that get the same value into one write", () => {
+    const base = [key(), key(), key(), key()]
+    const next = [
+      key({ actuation: 30 }),
+      key({ actuation: 30 }),
+      key({ actuation: 50 }),
+      key(),
+    ]
+    expect(travelWrites(base, next)).toEqual([
+      { kind: "value", field: "actuation", value: 30, keys: [0, 1] },
+      { kind: "value", field: "actuation", value: 50, keys: [2] },
+    ])
+  })
+
+  it("writes Rapid Trigger toggles separately from values", () => {
+    const base = [key(), key({ mode: RAPID_TRIGGER })]
+    const next = [key({ mode: RAPID_TRIGGER }), key()]
+    expect(travelWrites(base, next)).toEqual([
+      { kind: "rapidTrigger", enabled: true, keys: [0] },
+      { kind: "rapidTrigger", enabled: false, keys: [1] },
+    ])
+  })
+})
+
+describe("describeTravel", () => {
+  it("lists each old → new value with its keys", () => {
+    const base = [key({ actuation: 10 }), key({ actuation: 10 }), key()]
+    const next = [key({ actuation: 30 }), key({ actuation: 30 }), key()]
+    expect(describeTravel(base, next, name)).toEqual([
+      "Actuation · W, A: 0.10 → 0.30 mm",
+    ])
+  })
+
+  it("shortens long key lists", () => {
+    expect(keyList([0, 1, 2, 3, 4, 5, 6, 7], name)).toBe(
+      "W, A, S, D, Q, E +2 more",
+    )
+  })
+})
+
+describe("keymap", () => {
+  it("diffs both layers", () => {
+    const base = [
+      [4, 5],
+      [6, 7],
+    ]
+    const next = [
+      [4, 9],
+      [8, 7],
+    ]
+    expect(keymapWrites(base, next)).toEqual([
+      { layer: 0, key: 1, keycode: 9 },
+      { layer: 1, key: 0, keycode: 8 },
+    ])
+    expect(describeKeymap(base, next, name, (k) => `K${k}`)).toEqual([
+      "Base · A: K5 → K9",
+      "Fn · W: K6 → K8",
+    ])
+  })
+})
+
+describe("describeLighting", () => {
+  it("names effects and colours", () => {
+    const base = {
+      mode: 1,
+      brightness: 4,
+      speed: 2,
+      option: 0,
+      rainbow: false,
+      rgb: [255, 0, 0] as [number, number, number],
+    }
+    expect(
+      describeLighting(base, { ...base, mode: 2, rgb: [0, 96, 255] }),
+    ).toEqual(["Effect: Static → Breathing", "Colour: #FF0000 → #0060FF"])
+  })
+})

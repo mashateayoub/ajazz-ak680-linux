@@ -28,6 +28,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import { keymapQueryContext } from "../queries/keymap-query.svelte"
   import { profileQueryContext } from "../queries/profile-query.svelte"
   import { settingsQueryContext } from "../queries/settings-query.svelte"
+  import { pendingChangesContext } from "../queries/staged.svelte"
   import { travelQueryContext } from "../queries/travel-query.svelte"
 
   const {
@@ -39,6 +40,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   const { name, numProfiles } = keyboard.metadata
 
   const profileQuery = profileQueryContext.get()
+  const pending = pendingChangesContext.get()
   const keymapQuery = keymapQueryContext.get()
   const travelQuery = travelQueryContext.get()
   const settingsQuery = settingsQueryContext.get()
@@ -138,6 +140,10 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   }
 
   function importActive() {
+    if (pending.dirty) {
+      toast.info("Apply or discard your pending changes before importing.")
+      return
+    }
     const input = document.createElement("input")
     input.type = "file"
     input.accept = "application/json,.json"
