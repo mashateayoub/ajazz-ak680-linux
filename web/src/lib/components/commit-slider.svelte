@@ -15,6 +15,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 <script lang="ts">
   import { cn, type WithoutChildren } from "$lib/utils"
+  import { tick } from "svelte"
   import type { HTMLAttributes } from "svelte/elements"
   import { Slider } from "./ui/slider"
 
@@ -101,6 +102,11 @@ this program. If not, see <https://www.gnu.org/licenses/>.
       committed = v
       onCommit?.(v)
       onDraft?.(undefined)
+      // if the owner rejected the value, `committed` didn't change and the
+      // effect above won't run: put the thumb back where it really is
+      void tick().then(() => {
+        if (committed !== undefined) value = committed
+      })
     }}
     {step}
     type="single"

@@ -67,6 +67,11 @@ export type StagedOptions<T> = {
   write: (base: T, next: T) => Promise<void>
   /** Run after a successful write (e.g. refetch data that depends on it). */
   after?: () => void
+  /**
+   * After a failed write: may the edits that did not land be kept on top of
+   * the values read back? (No if they would now target something else.)
+   */
+  canRebase?: () => boolean
 }
 
 /**
@@ -81,6 +86,10 @@ export class Staged<T> {
   base: T | undefined = $state(undefined)
   /** Set by PendingChanges: why no edit can be staged right now, if so. */
   lockReason: () => string | null = () => null
+  /** Re-reading the keyboard after a failed read: no edits meanwhile. */
+  reloading = $state(false)
+  /** Bumped when the edit is dropped (profile switch), to stop recovery. */
+  #generation = 0
 
   constructor(
     readonly resource: ResourceReturn<T>,
@@ -105,7 +114,9 @@ export class Staged<T> {
   stage(fn: (current: T) => T): boolean {
     const current = this.resource.current
     if (current === undefined) return false
-    const reason = this.lockReason()
+    const reason = this.reloading
+      ? "Reading the keyboard again; try in a moment."
+      : this.lockReason()
     if (reason) {
       toast.info(reason)
       return false
@@ -117,22 +128,34 @@ export class Staged<T> {
     return true
   }
 
-  /** Show the keyboard's values again. */
-  discard() {
+  /**
+   * Show the keyboard's values again. If the last read failed, `base` may be
+   * out of date: read again, and keep the edit pending until that works.
+   */
+  async discard() {
     if (this.base === undefined) return
-    if (this.resource.error !== undefined) {
-      // the last read failed, so `base` may be out of date: read it again
+    if (this.resource.error === undefined) {
+      this.resource.mutate(this.base)
       this.base = undefined
-      void this.resource.refetch()
       return
     }
-    this.resource.mutate(this.base)
-    this.base = undefined
+    this.reloading = true
+    try {
+      await this.resource.refetch()
+      if (this.resource.error !== undefined)
+        throw new Error(
+          `${this.options.label}: the keyboard did not answer; the changes are still pending.`,
+        )
+      this.base = undefined
+    } finally {
+      this.reloading = false
+    }
   }
 
   /** Drop the pending edit without touching the resource (it is being reloaded). */
   forget() {
     this.base = undefined
+    this.#generation++
   }
 
   /**
@@ -149,6 +172,7 @@ export class Staged<T> {
     const next = this.resource.current
     if (base === undefined || next === undefined) return 0
     const count = this.changes.length
+    const generation = this.#generation
     let writeError: unknown
     let failed = false
     try {
@@ -158,6 +182,12 @@ export class Staged<T> {
       failed = true
     }
     await this.resource.refetch()
+    // dropped meanwhile (the keyboard switched profile): the resource now
+    // holds another profile, so nothing of this edit may be carried over
+    if (generation !== this.#generation) {
+      if (failed) throw writeError
+      return count
+    }
     const fresh = this.resource.current
     if (this.resource.error !== undefined || fresh === undefined) {
       this.resource.mutate(next)
@@ -168,6 +198,10 @@ export class Staged<T> {
           )
     }
     if (failed) {
+      if (this.options.canRebase && !this.options.canRebase()) {
+        this.base = undefined
+        throw writeError
+      }
       const merged = rebase(base, fresh, next)
       this.resource.mutate(merged)
       this.base = sameValue(fresh, merged) ? undefined : fresh
@@ -256,8 +290,13 @@ export class PendingChanges {
     return { applied, total }
   }
 
-  discard() {
-    for (const s of this.#items) s.discard()
+  /** Rethrows if a section could not be read again (it stays pending). */
+  async discard() {
+    const results = await Promise.allSettled(
+      this.#items.map((s) => s.discard()),
+    )
+    const failed = results.find((r) => r.status === "rejected")
+    if (failed) throw (failed as PromiseRejectedResult).reason
   }
 
   /** Everything is being reloaded from the keyboard (e.g. factory reset). */
@@ -269,10 +308,9 @@ export class PendingChanges {
   forgetProfile(): boolean {
     let dropped = false
     for (const s of this.#items) {
-      if (s.options.perProfile && s.dirty) {
-        s.forget()
-        dropped = true
-      }
+      if (!s.options.perProfile) continue
+      dropped ||= s.dirty
+      s.forget()
     }
     return dropped
   }

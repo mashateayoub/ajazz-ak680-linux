@@ -140,13 +140,13 @@ export class ProfileQuery {
   }
 
   async factoryReset() {
-    if (this.#pending.busy) {
-      toast.info("Wait until the changes have been applied.")
+    if (this.#pending.dirty || this.#pending.busy) {
+      toast.info(
+        "Apply or discard your pending changes before a factory reset.",
+      )
       return
     }
-    // the keyboard's values change underneath any staged edit: drop them,
-    // and stage nothing new until everything has been read again
-    this.#pending.forgetAll()
+    // stage nothing until everything has been read again
     await this.#pending.hold(async () => {
       try {
         await this.#keyboard.factoryReset()

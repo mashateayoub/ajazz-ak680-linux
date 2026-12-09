@@ -77,6 +77,15 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   })
 
   async function exportActive() {
+    // the snapshot must not mix in an Apply running at the same time
+    if (pending.busy) {
+      toast.info("Wait until the changes have been applied.")
+      return
+    }
+    await pending.hold(exportSnapshot)
+  }
+
+  async function exportSnapshot() {
     busy = true
     try {
       await profileQuery.locked(async () => {

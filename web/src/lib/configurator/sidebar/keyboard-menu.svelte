@@ -25,8 +25,16 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import { keyboardContext } from "$lib/keyboard"
   import { toast } from "svelte-sonner"
   import { profileQueryContext } from "../queries/profile-query.svelte"
+  import { pendingChangesContext } from "../queries/staged.svelte"
 
   const keyboard = keyboardContext.get()
+  const pending = pendingChangesContext.get()
+  /** Leaving would lose staged edits: ask for Apply or Discard first. */
+  const canLeave = () => {
+    if (!pending.dirty && !pending.busy) return true
+    toast.info("Apply or discard your pending changes first.")
+    return false
+  }
   const {
     demo,
     wireless,
@@ -105,7 +113,13 @@ this program. If not, see <https://www.gnu.org/licenses/>.
         {#if demo}
           <DropdownMenu.Item class="gap-2 p-2">
             {#snippet child({ props })}
-              <a href="/" {...props}>
+              <a
+                href="/"
+                {...props}
+                onclick={(ev) => {
+                  if (!canLeave()) ev.preventDefault()
+                }}
+              >
                 <LogOutIcon class="size-4" />
                 Exit Demo
               </a>
@@ -115,6 +129,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
           <DropdownMenu.Item
             class="gap-2 p-2"
             onSelect={() =>
+              canLeave() &&
               keyboard
                 .forget()
                 .catch((err) => toast.error(`Disconnect failed: ${err}`))}

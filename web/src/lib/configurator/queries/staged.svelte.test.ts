@@ -67,10 +67,10 @@ describe("Staged", () => {
     expect(pending.dirty).toBe(false)
   })
 
-  it("discard restores the keyboard's value", () => {
+  it("discard restores the keyboard's value", async () => {
     const { staged, pending, resource, writes } = setup()
     staged.stage(() => 5)
-    pending.discard()
+    await pending.discard()
     expect(resource.current).toBe(1)
     expect(writes).toEqual([])
   })
@@ -142,6 +142,64 @@ describe("Staged", () => {
     expect(resource.current).toEqual([5, 6, 1])
     expect(staged.base).toEqual([5, 1, 1])
     expect(pending.dirty).toBe(true)
+  })
+})
+
+describe("Staged recovery", () => {
+  /** A section whose write fails after changing the keyboard to `landed`. */
+  function failing(landed: number[], extra?: { canRebase?: () => boolean }) {
+    const keyboard: { value: number[]; readFails?: boolean } = {
+      value: [1, 1],
+    }
+    const resource = fakeResource(keyboard)
+    const pending = new PendingChanges()
+    const staged = pending.register(
+      new Staged(resource, {
+        label: "Keys",
+        perProfile: true,
+        describe: () => ["x"],
+        write: async () => {
+          keyboard.value = landed
+          throw new Error("asleep")
+        },
+        ...extra,
+      }),
+    )
+    return { keyboard, resource, pending, staged }
+  }
+
+  it("does not carry edits over when they may target another layer", async () => {
+    const { staged, pending, resource } = failing([1, 1], {
+      canRebase: () => false,
+    })
+    staged.stage(() => [5, 6])
+    await expect(pending.apply()).rejects.toThrow("asleep")
+    expect(pending.dirty).toBe(false)
+    expect(resource.current).toEqual([1, 1])
+  })
+
+  it("does not recover edits dropped by a profile switch during Apply", async () => {
+    const { staged, pending, keyboard, resource } = failing([9, 9])
+    staged.stage(() => [5, 6])
+    const applying = pending.apply()
+    // the keyboard switched profile while the write was running
+    pending.forgetProfile()
+    keyboard.value = [7, 7]
+    await expect(applying).rejects.toThrow("asleep")
+    expect(pending.dirty).toBe(false)
+    expect(resource.current).toEqual([7, 7])
+  })
+
+  it("discard keeps the edit pending while the keyboard can't be read", async () => {
+    const { staged, pending, keyboard } = failing([1, 1])
+    staged.stage(() => [5, 6])
+    keyboard.readFails = true
+    await expect(pending.apply()).rejects.toThrow()
+    await expect(pending.discard()).rejects.toThrow(/still pending/)
+    expect(pending.dirty).toBe(true)
+    keyboard.readFails = false
+    await pending.discard()
+    expect(pending.dirty).toBe(false)
   })
 })
 

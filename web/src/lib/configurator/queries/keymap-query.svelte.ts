@@ -33,6 +33,8 @@ export class KeymapQuery {
 
   /** OS mode / Fn index of the loaded Fn layer. */
   #fn: FnContext | undefined
+  /** ... and of the layer the last Apply wrote to. */
+  #writeFn: FnContext | undefined
 
   /** Profile the loaded keymap belongs to (null while loading). */
   loadedProfile: number | null = $state(null)
@@ -63,9 +65,15 @@ export class KeymapQuery {
             (key) => metadata.keyNames[String(key)] ?? `key ${key}`,
             (keycode) => getKeycodeMetadata(keycode).name,
           ),
+        // an Fn edit that did not land belongs to the OS mode / Fn index it
+        // was made for; if a re-read found another, drop it
+        canRebase: () =>
+          this.#fn?.os === this.#writeFn?.os &&
+          this.#fn?.fnIndex === this.#writeFn?.fnIndex,
         write: async (base, next) => {
           const profile = this.#profile
           const fn = this.#fn
+          this.#writeFn = fn
           if ((await this.#keyboard.getProfile()) !== profile)
             throw new Error(
               "The keyboard switched profile; nothing was written.",

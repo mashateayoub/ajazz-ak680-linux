@@ -88,7 +88,10 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     </Popover.Root>
     <Button
       disabled={pending.busy}
-      onclick={() => pending.discard()}
+      onclick={() =>
+        pending
+          .discard()
+          .catch((err) => toast.error(String(err.message ?? err)))}
       size="sm"
       variant="ghost"
     >

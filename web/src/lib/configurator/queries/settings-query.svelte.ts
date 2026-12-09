@@ -13,7 +13,12 @@
  * this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import type { KeyboardOptions, Lighting, SleepTimes } from "$lib/ajazz/protocol"
+import {
+  normalizeLighting,
+  type KeyboardOptions,
+  type Lighting,
+  type SleepTimes,
+} from "$lib/ajazz/protocol"
 import { keyboardContext } from "$lib/keyboard"
 import { Context, resource, type ResourceReturn } from "runed"
 import { toast } from "svelte-sonner"
@@ -97,7 +102,9 @@ export class SettingsQuery {
       toast.info("Lighting is still loading; try again in a moment.")
       return false
     }
-    return this.stagedLighting.stage(() => lighting)
+    // stage what the effect can really store, so the review and the
+    // applied count match the keyboard
+    return this.stagedLighting.stage(() => normalizeLighting(lighting))
   }
 
   setSleep(times: SleepTimes) {
