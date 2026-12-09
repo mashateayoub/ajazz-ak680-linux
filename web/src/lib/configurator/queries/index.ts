@@ -13,8 +13,8 @@
  * this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import type { ResourceReturn } from "runed"
-import { toast } from "svelte-sonner"
+import { keyboardContext } from "$lib/keyboard"
+import { globalStateContext } from "../context.svelte"
 import { KeymapQuery, keymapQueryContext } from "./keymap-query.svelte"
 import {
   LiveTravelQuery,
@@ -22,33 +22,19 @@ import {
 } from "./live-travel-query.svelte"
 import { ProfileQuery, profileQueryContext } from "./profile-query.svelte"
 import { SettingsQuery, settingsQueryContext } from "./settings-query.svelte"
+import { PendingChanges, pendingChangesContext } from "./staged.svelte"
 import { TravelQuery, travelQueryContext } from "./travel-query.svelte"
 
-/** Returns true if the device write succeeded. */
-export async function optimisticUpdate<T>(options: {
-  resource: ResourceReturn<T>
-  optimisticFn: (current: T) => T
-  updateFn: () => Promise<void>
-}): Promise<boolean> {
-  const { resource, optimisticFn, updateFn } = options
-
-  const current = resource.current
-  if (current) resource.mutate(optimisticFn(current))
-
-  try {
-    await updateFn()
-    return true
-  } catch (err) {
-    if (current !== undefined) resource.mutate(current)
-    console.error(err)
-    toast.error(String(err))
-    return false
-  } finally {
-    resource.refetch()
-  }
-}
-
 export function setConfiguratorQueryContext() {
+  // queries register their staged edits here, in the order they are written
+  const keyboard = keyboardContext.get()
+  const globalState = globalStateContext.get()
+  pendingChangesContext.set(
+    new PendingChanges({
+      app: () => globalState.profile,
+      keyboard: () => keyboard.getProfile(),
+    }),
+  )
   keymapQueryContext.set(new KeymapQuery())
   travelQueryContext.set(new TravelQuery())
   liveTravelQueryContext.set(new LiveTravelQuery())

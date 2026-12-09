@@ -56,8 +56,13 @@ export type KeyboardAction = {
   /**
    * [base layer of `profile`, Fn layer], one keycode per matrix slot. The Fn
    * layer is the one of `fn` (OS mode and Fn index); default: the current one.
+   * With `keys`, only those are read (the others may hold anything).
    */
-  getKeymap(params: { profile: number; fn?: FnContext }): Promise<Keycode[][]>
+  getKeymap(params: {
+    profile: number
+    fn?: FnContext
+    keys?: number[]
+  }): Promise<Keycode[][]>
   /** For the Fn layer, `fn` must match the keyboard's current OS mode. */
   setKey(params: {
     profile: number

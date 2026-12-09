@@ -20,6 +20,7 @@ import { toast } from "svelte-sonner"
 import { globalStateContext } from "../context.svelte"
 import { keymapQueryContext } from "./keymap-query.svelte"
 import { settingsQueryContext } from "./settings-query.svelte"
+import { pendingChangesContext } from "./staged.svelte"
 import { travelQueryContext } from "./travel-query.svelte"
 
 /** The profile can also be switched on the keyboard (Fn shortcut): poll it. */
@@ -34,6 +35,7 @@ export class ProfileQuery {
   #keymapQuery = keymapQueryContext.get()
   #travelQuery = travelQueryContext.get()
   #settingsQuery = settingsQueryContext.get()
+  #pending = pendingChangesContext.get()
 
   #timers: Record<string, ReturnType<typeof setTimeout>> = {}
   #disposed = false
@@ -66,8 +68,13 @@ export class ProfileQuery {
         try {
           const ret = await this.#keyboard.getProfile()
           // follow on-keyboard profile switches
-          if (ret !== this.#globalState.profile)
+          if (ret !== this.#globalState.profile) {
+            if (this.#pending.forgetProfile())
+              toast.info(
+                `The keyboard switched to profile ${ret + 1}; unapplied changes for the previous profile were dropped.`,
+              )
             this.#globalState.setProfile(ret)
+          }
           return ret
         } finally {
           this.#later(
@@ -113,29 +120,50 @@ export class ProfileQuery {
       toast.error("Wait until the import or export has finished.")
       return
     }
+    if (this.#pending.dirty || this.#pending.busy) {
+      toast.info(
+        "Apply or discard your pending changes before switching profile.",
+      )
+      return
+    }
     try {
-      await this.#keyboard.setProfile(profile)
-      this.#globalState.setProfile(profile)
-      this.profile.mutate(profile)
+      // nothing can be staged against the old profile's values meanwhile;
+      // after the switch, edits wait until the new profile's data is loaded
+      await this.#pending.hold(async () => {
+        await this.#keyboard.setProfile(profile)
+        this.#globalState.setProfile(profile)
+        this.profile.mutate(profile)
+      })
     } catch (err) {
       toast.error(`Could not switch profile: ${err}`)
     }
   }
 
   async factoryReset() {
-    try {
-      await this.#keyboard.factoryReset()
-    } catch (err) {
-      toast.error(`Factory reset failed: ${err}`)
-    } finally {
-      this.profile.refetch()
-      this.#keymapQuery.keymap.refetch()
-      this.#travelQuery.travel.refetch()
-      this.#travelQuery.mode.refetch()
-      this.#settingsQuery.lighting.refetch()
-      this.#settingsQuery.sleep.refetch()
-      this.#settingsQuery.options.refetch()
+    if (this.#pending.dirty || this.#pending.busy) {
+      toast.info(
+        "Apply or discard your pending changes before a factory reset.",
+      )
+      return
     }
+    // stage nothing until everything has been read again
+    await this.#pending.hold(async () => {
+      try {
+        await this.#keyboard.factoryReset()
+      } catch (err) {
+        toast.error(`Factory reset failed: ${err}`)
+      } finally {
+        await Promise.all([
+          this.profile.refetch(),
+          this.#keymapQuery.keymap.refetch(),
+          this.#travelQuery.travel.refetch(),
+          this.#travelQuery.mode.refetch(),
+          this.#settingsQuery.lighting.refetch(),
+          this.#settingsQuery.sleep.refetch(),
+          this.#settingsQuery.options.refetch(),
+        ])
+      }
+    })
   }
 }
 

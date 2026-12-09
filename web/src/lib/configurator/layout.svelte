@@ -20,6 +20,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import * as Sidebar from "$lib/components/ui/sidebar"
   import { Tabs } from "bits-ui"
   import type { ComponentProps } from "svelte"
+  import ApplyBar from "./apply-bar.svelte"
   import { globalStateContext } from "./context.svelte"
   import { MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, tabLabel } from "./lib/layout"
   import ProfileSelect from "./profile-select.svelte"
@@ -69,6 +70,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
             <ProfileSelect />
           </div>
           <div class="flex shrink-0 items-center gap-2">
+            <ApplyBar />
             <GithubLink />
             <ThemeSwitcher />
           </div>

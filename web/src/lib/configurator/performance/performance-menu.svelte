@@ -71,9 +71,10 @@ this program. If not, see <https://www.gnu.org/licenses/>.
         </span>
       </div>
       <Switch
-        checked={rtEnabled}
+        bind:checked={
+          () => rtEnabled, (v) => travelQuery.setRapidTrigger(selected, v)
+        }
         {disabled}
-        onCheckedChange={(v) => travelQuery.setRapidTrigger(selected, v)}
       />
     </label>
 

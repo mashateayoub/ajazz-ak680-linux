@@ -494,6 +494,14 @@ export const setLighting = (l: Lighting): Packet => {
   }
 }
 
+/**
+ * What the keyboard will store for `l`: the write and the read reply share
+ * their byte layout, so decoding the encoded message gives the values the
+ * effect really keeps (e.g. Custom picture forces full brightness).
+ */
+export const normalizeLighting = (l: Lighting): Lighting =>
+  decodeLighting(Uint8Array.from(setLighting(l).msg))
+
 // ---- settings -------------------------------------------------------------------
 
 export type SleepTimes = {

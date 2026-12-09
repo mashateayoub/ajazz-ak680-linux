@@ -347,3 +347,35 @@ describe("checked Fn writes", () => {
     expect(writes[0].slice(0, 4)).toEqual([P.CMD.SET_FN, 0, 0, 1])
   })
 })
+
+describe("normalizeLighting", () => {
+  it("keeps what a normal effect stores", () => {
+    const l = {
+      mode: 1,
+      brightness: 2,
+      speed: 3,
+      option: 0,
+      rainbow: false,
+      rgb: [255, 0, 0] as [number, number, number],
+    }
+    expect(P.normalizeLighting(l)).toEqual(l)
+  })
+
+  it("forces full brightness and the fixed colour for Custom picture", () => {
+    const n = P.normalizeLighting({
+      mode: 13,
+      brightness: 1,
+      speed: 2,
+      option: 1,
+      rainbow: true,
+      rgb: [255, 0, 0],
+    })
+    expect(n).toMatchObject({
+      mode: 13,
+      brightness: 4,
+      option: 1,
+      rainbow: false,
+    })
+    expect(n.rgb).toEqual([0, 200, 200])
+  })
+})

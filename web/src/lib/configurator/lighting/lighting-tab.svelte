@@ -60,13 +60,6 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     parseInt(hex.slice(3, 5), 16),
     parseInt(hex.slice(5, 7), 16),
   ]
-  let colorTimer: ReturnType<typeof setTimeout> | undefined
-  // a colour change still waiting for its debounce belongs to the profile
-  // it was made in: drop it when the profile (and so the lighting) changes
-  $effect(() => {
-    void settingsQuery.lightingProfile
-    return () => clearTimeout(colorTimer)
-  })
   const ready = $derived(settingsQuery.lightingReady)
 
   // radio-group keyboard pattern: one Tab stop, arrows move and select
@@ -220,11 +213,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
                       class="size-7 rounded-md border border-white/10 transition-transform hover:scale-110 {on
                         ? 'ring-2 ring-foreground ring-offset-2 ring-offset-background'
                         : ''}"
-                      onclick={() => {
-                        // the swatch wins over a custom colour still debouncing
-                        clearTimeout(colorTimer)
-                        update({ rgb: sw })
-                      }}
+                      onclick={() => update({ rgb: sw })}
                       style:background={toHex(sw)}
                       style:box-shadow="0 0 12px -3px {toHex(sw)}"
                     ></button>
@@ -235,14 +224,8 @@ this program. If not, see <https://www.gnu.org/licenses/>.
                   >
                     <input
                       class="absolute inset-0 cursor-pointer opacity-0"
-                      oninput={(e) => {
-                        const value = e.currentTarget.value
-                        clearTimeout(colorTimer)
-                        colorTimer = setTimeout(
-                          () => update({ rgb: fromHex(value) }),
-                          250,
-                        )
-                      }}
+                      oninput={(e) =>
+                        update({ rgb: fromHex(e.currentTarget.value) })}
                       type="color"
                       value={toHex(lighting.rgb)}
                     />

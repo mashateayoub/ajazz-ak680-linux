@@ -28,6 +28,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import { keymapQueryContext } from "../queries/keymap-query.svelte"
   import { profileQueryContext } from "../queries/profile-query.svelte"
   import { settingsQueryContext } from "../queries/settings-query.svelte"
+  import { pendingChangesContext } from "../queries/staged.svelte"
   import { travelQueryContext } from "../queries/travel-query.svelte"
 
   const {
@@ -39,6 +40,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   const { name, numProfiles } = keyboard.metadata
 
   const profileQuery = profileQueryContext.get()
+  const pending = pendingChangesContext.get()
   const keymapQuery = keymapQueryContext.get()
   const travelQuery = travelQueryContext.get()
   const settingsQuery = settingsQueryContext.get()
@@ -75,6 +77,15 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   })
 
   async function exportActive() {
+    // the snapshot must not mix in an Apply running at the same time
+    if (pending.busy) {
+      toast.info("Wait until the changes have been applied.")
+      return
+    }
+    await pending.hold(exportSnapshot)
+  }
+
+  async function exportSnapshot() {
     busy = true
     try {
       await profileQuery.locked(async () => {
@@ -138,12 +149,29 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   }
 
   function importActive() {
+    if (pending.dirty || pending.busy) {
+      toast.info("Apply or discard your pending changes before importing.")
+      return
+    }
     const input = document.createElement("input")
     input.type = "file"
     input.accept = "application/json,.json"
     input.onchange = async () => {
       const file = input.files?.[0]
       if (!file) return
+      // edits staged while the file picker was open
+      if (pending.dirty || pending.busy) {
+        toast.info("Apply or discard your pending changes before importing.")
+        return
+      }
+      // no edits can be staged until the import and its reload are done
+      await pending.hold(() => importFile(file))
+    }
+    input.click()
+  }
+
+  async function importFile(file: File) {
+    {
       busy = true
       const profile = activeProfile ?? 0
       let wrote = false
@@ -209,12 +237,13 @@ this program. If not, see <https://www.gnu.org/licenses/>.
         }
       } finally {
         busy = false
-        keymapQuery.keymap.refetch()
-        travelQuery.travel.refetch()
-        settingsQuery.lighting.refetch()
+        await Promise.all([
+          keymapQuery.keymap.refetch(),
+          travelQuery.travel.refetch(),
+          settingsQuery.lighting.refetch(),
+        ])
       }
     }
-    input.click()
   }
 </script>
 

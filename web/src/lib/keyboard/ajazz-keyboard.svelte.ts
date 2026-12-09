@@ -94,9 +94,11 @@ export class AjazzKeyboard implements Keyboard {
     return this.device.battery()
   }
 
-  async getKeymap({ profile, fn }: { profile: number; fn?: FnContext }) {
+  async getKeymap(p: { profile: number; fn?: FnContext; keys?: number[] }) {
+    const { profile, fn } = p
     // one request per key: read only the keys that exist on this keyboard
-    const keys = this.metadata.layout.keymap.flat().map(({ key }) => key)
+    const keys =
+      p.keys ?? this.metadata.layout.keymap.flat().map(({ key }) => key)
     const base = await this.device.keymap(profile, 0, keys)
     const ctx = fn ?? (await this.device.keyboardOptions())
     const fnLayer = await this.device.fnLayer(ctx.os, ctx.fnIndex, keys)

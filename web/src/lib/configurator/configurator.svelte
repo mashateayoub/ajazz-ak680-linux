@@ -14,9 +14,11 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 
 <script lang="ts">
+  import { beforeNavigate } from "$app/navigation"
   import { keyboardContext, type Keyboard } from "$lib/keyboard"
   import { Tabs } from "bits-ui"
   import { onDestroy } from "svelte"
+  import { toast } from "svelte-sonner"
   import {
     CalibrationState,
     calibrationStateContext,
@@ -30,6 +32,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import { setConfiguratorQueryContext } from "./queries"
   import { liveTravelQueryContext } from "./queries/live-travel-query.svelte"
   import { profileQueryContext } from "./queries/profile-query.svelte"
+  import { pendingChangesContext } from "./queries/staged.svelte"
 
   const { keyboard }: { keyboard: Keyboard } = $props()
 
@@ -59,11 +62,28 @@ this program. If not, see <https://www.gnu.org/licenses/>.
       (globalState.tab === "performance" && performanceState.live)
   })
 
+  // closing or reloading the page would lose staged edits (here, not in
+  // the header, so it also works while the window is too small)
+  const pending = pendingChangesContext.get()
+  const onBeforeUnload = (ev: BeforeUnloadEvent) => {
+    // during Apply a draft may be briefly replaced by the values read back
+    if (pending.dirty || pending.busy) ev.preventDefault()
+  }
+
+  // in-app navigation (browser Back, links) doesn't unload the page
+  beforeNavigate(({ cancel, type }) => {
+    if (type === "leave" || (!pending.dirty && !pending.busy)) return
+    cancel()
+    toast.info("Apply or discard your pending changes first.")
+  })
+
   onDestroy(() => {
     profileQuery.dispose()
     liveTravelQuery.dispose()
   })
 </script>
+
+<svelte:window onbeforeunload={onBeforeUnload} />
 
 <ConfiguratorLayout>
   {#await profilesTab then { default: ProfilesTab }}

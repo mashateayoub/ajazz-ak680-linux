@@ -13,18 +13,37 @@
  * this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import type { KeyboardOptions, Lighting, SleepTimes } from "$lib/ajazz/protocol"
+import {
+  normalizeLighting,
+  type KeyboardOptions,
+  type Lighting,
+  type SleepTimes,
+} from "$lib/ajazz/protocol"
 import { keyboardContext } from "$lib/keyboard"
 import { Context, resource, type ResourceReturn } from "runed"
 import { toast } from "svelte-sonner"
-import { optimisticUpdate } from "."
 import { globalStateContext } from "../context.svelte"
+import {
+  describeLighting,
+  describeOptions,
+  describeSleep,
+  mergeLighting,
+} from "./changes"
 import { keymapQueryContext } from "./keymap-query.svelte"
+import {
+  pendingChangesContext,
+  rebase,
+  sameValue,
+  Staged,
+} from "./staged.svelte"
 
 export class SettingsQuery {
   lighting: ResourceReturn<Lighting>
   sleep: ResourceReturn<SleepTimes>
   options: ResourceReturn<KeyboardOptions>
+  stagedLighting: Staged<Lighting>
+  stagedSleep: Staged<SleepTimes>
+  stagedOptions: Staged<KeyboardOptions>
 
   #keyboard = keyboardContext.get()
   #profile = $derived(globalStateContext.get().profile)
@@ -48,6 +67,67 @@ export class SettingsQuery {
       () => {},
       () => this.#keyboard.getKeyboardOptions(),
     )
+    const pending = pendingChangesContext.get()
+    this.stagedLighting = pending.register(
+      new Staged(this.lighting, {
+        label: "Lighting",
+        perProfile: true,
+        describe: (base, next) =>
+          describeLighting(base, normalizeLighting(next)),
+        // the whole effect is one write: only the reviewed edits go on top
+        // of what the keyboard has now (it may have changed on the keyboard)
+        // normalized again: an effect changed on the keyboard may not store
+        // every staged field (e.g. Custom picture forces full brightness)
+        merge: (base, fresh, next) =>
+          normalizeLighting(
+            mergeLighting(base, fresh, normalizeLighting(next)),
+          ),
+        write: async (base, next) => {
+          // the profile these edits belong to, before anything is awaited
+          const profile = this.#profile
+          const fresh = await this.#keyboard.getLighting()
+          const wanted = normalizeLighting(next)
+          const stored = normalizeLighting(mergeLighting(base, fresh, wanted))
+          await this.#keyboard.setLighting(stored, profile)
+          const keys = Object.keys(wanted) as (keyof Lighting)[]
+          const dropped = keys.some(
+            (k) =>
+              !sameValue(wanted[k], base[k]) &&
+              !sameValue(stored[k], wanted[k]),
+          )
+          if (dropped)
+            throw new Error(
+              "Lighting: the keyboard's effect was changed meanwhile and can't store every edit; the rest were applied.",
+            )
+        },
+      }),
+    )
+    this.stagedSleep = pending.register(
+      new Staged(this.sleep, {
+        label: "Power",
+        perProfile: false,
+        describe: describeSleep,
+        write: async (base, next) =>
+          this.#keyboard.setSleepTimes(
+            rebase(base, await this.#keyboard.getSleepTimes(), next),
+          ),
+      }),
+    )
+    this.stagedOptions = pending.register(
+      new Staged(this.options, {
+        id: "options",
+        label: "Input",
+        perProfile: false,
+        describe: describeOptions,
+        write: async (base, next) =>
+          this.#keyboard.setKeyboardOptions(
+            rebase(base, await this.#keyboard.getKeyboardOptions(), next),
+          ),
+        // the Fn layer shown in Remap depends on the OS mode / Fn index;
+        // re-read it without losing remaps that are still pending
+        after: () => void this.#keymapQuery.staged.refresh(),
+      }),
+    )
   }
 
   /** Profile the loaded lighting belongs to (null while loading). */
@@ -58,37 +138,35 @@ export class SettingsQuery {
     return this.lightingProfile === this.#profile && !this.lighting.loading
   }
 
-  async setLighting(lighting: Lighting) {
-    const profile = this.#profile
-    // a full lighting write built from another profile's values would
-    // replace this profile's effect/colour too
+  setLighting(lighting: Lighting) {
+    // an edit built from another profile's values would replace this
+    // profile's effect/colour too
     if (!this.lightingReady) {
       toast.info("Lighting is still loading; try again in a moment.")
       return false
     }
-    return optimisticUpdate({
-      resource: this.lighting,
-      optimisticFn: () => lighting,
-      updateFn: () => this.#keyboard.setLighting(lighting, profile),
-    })
+    // the draft keeps the user's values (an effect tried in between must not
+    // change them); review, write and check use what the effect stores
+    return this.stagedLighting.stage(() => lighting)
   }
 
   setSleep(times: SleepTimes) {
-    return optimisticUpdate({
-      resource: this.sleep,
-      optimisticFn: () => times,
-      updateFn: () => this.#keyboard.setSleepTimes(times),
-    })
+    return this.stagedSleep.stage(() => times)
   }
 
-  async setOptions(options: KeyboardOptions) {
-    await optimisticUpdate({
-      resource: this.options,
-      optimisticFn: () => options,
-      updateFn: () => this.#keyboard.setKeyboardOptions(options),
-    })
-    // the Fn layer shown in Remap depends on the OS mode / Fn index
-    this.#keymapQuery.keymap.refetch()
+  setOptions(options: KeyboardOptions) {
+    // the Fn layer being edited in Remap belongs to the current OS mode /
+    // Fn index; changing them now would make those edits land elsewhere
+    const base = this.stagedOptions.base ?? this.options.current
+    const fnChanges =
+      base && (options.os !== base.os || options.fnIndex !== base.fnIndex)
+    if (fnChanges && this.#keymapQuery.hasFnEdits) {
+      toast.info(
+        "Apply or discard your Fn-layer changes before changing the OS mode or Fn layer.",
+      )
+      return false
+    }
+    return this.stagedOptions.stage(() => options)
   }
 }
 
