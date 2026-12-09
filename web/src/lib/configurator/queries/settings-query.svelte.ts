@@ -25,7 +25,7 @@ import { toast } from "svelte-sonner"
 import { globalStateContext } from "../context.svelte"
 import { describeLighting, describeOptions, describeSleep } from "./changes"
 import { keymapQueryContext } from "./keymap-query.svelte"
-import { pendingChangesContext, Staged } from "./staged.svelte"
+import { pendingChangesContext, rebase, Staged } from "./staged.svelte"
 
 export class SettingsQuery {
   lighting: ResourceReturn<Lighting>
@@ -63,7 +63,13 @@ export class SettingsQuery {
         label: "Lighting",
         perProfile: true,
         describe: describeLighting,
-        write: (_, next) => this.#keyboard.setLighting(next, this.#profile),
+        // the whole effect is one write: only the reviewed edits go on top
+        // of what the keyboard has now (it may have changed on the keyboard)
+        write: async (base, next) =>
+          this.#keyboard.setLighting(
+            rebase(base, await this.#keyboard.getLighting(), next),
+            this.#profile,
+          ),
       }),
     )
     this.stagedSleep = pending.register(
@@ -71,7 +77,10 @@ export class SettingsQuery {
         label: "Power",
         perProfile: false,
         describe: describeSleep,
-        write: (_, next) => this.#keyboard.setSleepTimes(next),
+        write: async (base, next) =>
+          this.#keyboard.setSleepTimes(
+            rebase(base, await this.#keyboard.getSleepTimes(), next),
+          ),
       }),
     )
     this.stagedOptions = pending.register(
@@ -80,7 +89,10 @@ export class SettingsQuery {
         label: "Input",
         perProfile: false,
         describe: describeOptions,
-        write: (_, next) => this.#keyboard.setKeyboardOptions(next),
+        write: async (base, next) =>
+          this.#keyboard.setKeyboardOptions(
+            rebase(base, await this.#keyboard.getKeyboardOptions(), next),
+          ),
         // the Fn layer shown in Remap depends on the OS mode / Fn index
         after: () => this.#keymapQuery.keymap.refetch(),
       }),

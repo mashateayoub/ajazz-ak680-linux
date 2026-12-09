@@ -110,6 +110,9 @@ describe("Staged", () => {
     await expect(pending.apply()).rejects.toThrow(/unverified/)
     expect(pending.dirty).toBe(true)
     expect(resource.current).toBe(5)
+    // the old baseline may be stale: no edit can cancel the change now
+    expect(staged.stage(() => 1)).toBe(false)
+    expect(pending.dirty).toBe(true)
   })
 
   it("stages nothing while an import or reset holds it", async () => {
@@ -200,6 +203,63 @@ describe("Staged recovery", () => {
     keyboard.readFails = false
     await pending.discard()
     expect(pending.dirty).toBe(false)
+  })
+})
+
+describe("Staged verification", () => {
+  it("keeps a value the keyboard ignored pending", async () => {
+    const keyboard = { value: [1, 1] }
+    const resource = fakeResource(keyboard)
+    const pending = new PendingChanges()
+    const staged = pending.register(
+      new Staged(resource, {
+        label: "Keys",
+        perProfile: true,
+        describe: () => ["x"],
+        // the keyboard stores the first key but ignores the second
+        write: async (_, next) => {
+          keyboard.value = [next[0], keyboard.value[1]]
+        },
+      }),
+    )
+    staged.stage(() => [5, 6])
+    await expect(pending.apply()).rejects.toThrow(/did not keep every change/)
+    expect(staged.base).toEqual([5, 1])
+    expect(resource.current).toEqual([5, 6])
+  })
+
+  it("blocks Apply while Discard reads the keyboard again", async () => {
+    let release: () => void = () => {}
+    const keyboard: { value: number; readFails?: boolean } = { value: 1 }
+    const resource = fakeResource(keyboard)
+    const pending = new PendingChanges()
+    const staged = pending.register(
+      new Staged(resource, {
+        label: "Test",
+        perProfile: false,
+        describe: () => ["x"],
+        write: async (_, next) => {
+          keyboard.value = next
+        },
+      }),
+    )
+    staged.stage(() => 5)
+    keyboard.readFails = true
+    await expect(pending.apply()).rejects.toThrow(/unverified/)
+    keyboard.readFails = false
+    const slowRefetch = resource.refetch
+    resource.refetch = async () => {
+      await new Promise<void>((r) => (release = r))
+      return slowRefetch()
+    }
+    const discarding = pending.discard()
+    expect(pending.busy).toBe(true)
+    expect(await pending.apply()).toEqual({ applied: 0, total: 1 })
+    release()
+    await discarding
+    expect(pending.busy).toBe(false)
+    expect(pending.dirty).toBe(false)
+    expect(resource.current).toBe(5)
   })
 })
 

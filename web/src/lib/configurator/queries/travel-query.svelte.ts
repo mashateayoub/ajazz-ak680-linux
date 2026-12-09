@@ -20,7 +20,7 @@ import { Context, resource, type ResourceReturn } from "runed"
 import { toast } from "svelte-sonner"
 import { globalStateContext } from "../context.svelte"
 import { describeMode, describeTravel, travelWrites } from "./changes"
-import { pendingChangesContext, Staged } from "./staged.svelte"
+import { pendingChangesContext, rebase, Staged } from "./staged.svelte"
 
 export class TravelQuery {
   travel: ResourceReturn<KeyTravel[]>
@@ -91,8 +91,11 @@ export class TravelQuery {
         label: "Performance",
         perProfile: true,
         describe: describeMode,
-        write: (_, next) =>
-          this.#keyboard.setMagnetismMode(next, this.#profile),
+        write: async (base, next) =>
+          this.#keyboard.setMagnetismMode(
+            rebase(base, await this.#keyboard.getMagnetismMode(), next),
+            this.#profile,
+          ),
         // show the per-key values the preset set
         after: () => this.travel.refetch(),
       }),

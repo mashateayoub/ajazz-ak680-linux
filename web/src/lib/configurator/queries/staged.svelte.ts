@@ -88,6 +88,12 @@ export class Staged<T> {
   lockReason: () => string | null = () => null
   /** Re-reading the keyboard after a failed read: no edits meanwhile. */
   reloading = $state(false)
+  /**
+   * A write was sent but the read-back failed, so the keyboard's values are
+   * unknown (`base` may be out of date). Only Apply (retry) or Discard
+   * (read again) are possible until a read succeeds.
+   */
+  unverified = $state(false)
   /** Bumped when the edit is dropped (profile switch), to stop recovery. */
   #generation = 0
 
@@ -116,7 +122,9 @@ export class Staged<T> {
     if (current === undefined) return false
     const reason = this.reloading
       ? "Reading the keyboard again; try in a moment."
-      : this.lockReason()
+      : this.unverified
+        ? `${this.options.label}: the keyboard did not answer the last read. Apply again, or Discard to read it again, before editing.`
+        : this.lockReason()
     if (reason) {
       toast.info(reason)
       return false
@@ -133,20 +141,25 @@ export class Staged<T> {
    * out of date: read again, and keep the edit pending until that works.
    */
   async discard() {
-    if (this.base === undefined) return
-    if (this.resource.error === undefined) {
-      this.resource.mutate(this.base)
+    const { base } = this
+    if (base === undefined) return
+    if (!this.unverified && this.resource.error === undefined) {
+      this.resource.mutate(base)
       this.base = undefined
       return
     }
     this.reloading = true
     try {
       await this.resource.refetch()
-      if (this.resource.error !== undefined)
+      const fresh = this.resource.current
+      if (this.resource.error !== undefined || fresh === undefined)
         throw new Error(
           `${this.options.label}: the keyboard did not answer; the changes are still pending.`,
         )
       this.base = undefined
+      this.unverified = false
+      // an earlier write did land: refresh what depends on it
+      if (!sameValue(fresh, base)) this.options.after?.()
     } finally {
       this.reloading = false
     }
@@ -155,17 +168,19 @@ export class Staged<T> {
   /** Drop the pending edit without touching the resource (it is being reloaded). */
   forget() {
     this.base = undefined
+    this.unverified = false
     this.#generation++
   }
 
   /**
-   * Write the pending edit, then reload the resource so it shows what is
-   * really on the keyboard. Returns the number of changes written.
+   * Write the pending edit, then read the keyboard back and compare.
+   * Returns the number of changes written.
    *
-   * - A write fails part-way (several commands): edits that did not land
-   *   stay pending, on top of the values read back.
-   * - The read-back fails: the keyboard's state is unknown, so the edit
-   *   stays pending and Apply reports it as unverified.
+   * - Everything the read-back shows as stored is done; edits that did not
+   *   land (a write failed part-way, or the keyboard ignored a value) stay
+   *   pending on top of the values read back, and Apply reports it.
+   * - The read-back fails: the keyboard's state is unknown, the edit stays
+   *   pending and unverified until a read succeeds.
    */
   async apply(): Promise<number> {
     const { base } = this
@@ -191,25 +206,33 @@ export class Staged<T> {
     const fresh = this.resource.current
     if (this.resource.error !== undefined || fresh === undefined) {
       this.resource.mutate(next)
+      this.unverified = true
       throw failed
         ? writeError
         : new Error(
             `${this.options.label}: written, but the keyboard did not answer the read-back, so it is unverified. Press Apply again once it is awake.`,
           )
     }
-    if (failed) {
-      if (this.options.canRebase && !this.options.canRebase()) {
-        this.base = undefined
-        throw writeError
-      }
-      const merged = rebase(base, fresh, next)
-      this.resource.mutate(merged)
-      this.base = sameValue(fresh, merged) ? undefined : fresh
+    this.unverified = false
+    if (!sameValue(fresh, base)) this.options.after?.()
+    if (failed && this.options.canRebase && !this.options.canRebase()) {
+      this.base = undefined
       throw writeError
     }
-    this.base = undefined
-    this.options.after?.()
-    return count
+    const merged = rebase(base, fresh, next)
+    if (sameValue(fresh, merged)) {
+      this.base = undefined
+      if (failed) throw writeError
+      return count
+    }
+    // some edits are not on the keyboard: keep them pending
+    this.resource.mutate(merged)
+    this.base = fresh
+    throw failed
+      ? writeError
+      : new Error(
+          `${this.options.label}: the keyboard did not keep every change; the rest are still pending.`,
+        )
   }
 }
 
@@ -217,7 +240,7 @@ export class Staged<T> {
 export class PendingChanges {
   #items: Staged<never>[] = []
   applying = $state(false)
-  /** Import or factory reset running: they reload everything afterwards. */
+  /** Import, reset, profile switch, export or a discard re-read running. */
   #holds = $state(0)
 
   register<T>(staged: Staged<T>) {
@@ -226,7 +249,7 @@ export class PendingChanges {
       this.applying
         ? "Wait until the changes have been applied."
         : this.#holds > 0
-          ? "Wait until the profile switch, import or reset has finished."
+          ? "Wait until the current keyboard operation has finished."
           : null
     return staged
   }
@@ -292,9 +315,14 @@ export class PendingChanges {
 
   /** Rethrows if a section could not be read again (it stays pending). */
   async discard() {
-    const results = await Promise.allSettled(
-      this.#items.map((s) => s.discard()),
-    )
+    // re-reads may run: no Apply or edits until they have settled
+    this.#holds++
+    let results: PromiseSettledResult<void>[]
+    try {
+      results = await Promise.allSettled(this.#items.map((s) => s.discard()))
+    } finally {
+      this.#holds--
+    }
     const failed = results.find((r) => r.status === "rejected")
     if (failed) throw (failed as PromiseRejectedResult).reason
   }

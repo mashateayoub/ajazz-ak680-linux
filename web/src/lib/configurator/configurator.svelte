@@ -14,9 +14,11 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 
 <script lang="ts">
+  import { beforeNavigate } from "$app/navigation"
   import { keyboardContext, type Keyboard } from "$lib/keyboard"
   import { Tabs } from "bits-ui"
   import { onDestroy } from "svelte"
+  import { toast } from "svelte-sonner"
   import {
     CalibrationState,
     calibrationStateContext,
@@ -66,6 +68,13 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   const onBeforeUnload = (ev: BeforeUnloadEvent) => {
     if (pending.dirty) ev.preventDefault()
   }
+
+  // in-app navigation (browser Back, links) doesn't unload the page
+  beforeNavigate(({ cancel, type }) => {
+    if (type === "leave" || (!pending.dirty && !pending.busy)) return
+    cancel()
+    toast.info("Apply or discard your pending changes first.")
+  })
 
   onDestroy(() => {
     profileQuery.dispose()
