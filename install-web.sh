@@ -87,6 +87,8 @@ Restart=on-failure
 WantedBy=default.target
 EOF
 systemctl --user daemon-reload
+# pick up a new serve.py if the server is already running
+systemctl --user try-restart "$APP_NAME.service"
 
 mkdir -p "$HOME/.local/bin"
 cat > "$HOME/.local/bin/$APP_NAME" <<EOF

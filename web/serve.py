@@ -28,6 +28,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def end_headers(self):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
+        # hashed bundles never change; everything else (index.html, manifest)
+        # must be revalidated, or Chrome keeps running an old build after an
+        # update (heuristic caching from Last-Modified)
+        if self.path.startswith("/_app/immutable/"):
+            self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+        else:
+            self.send_header("Cache-Control", "no-cache")
         super().end_headers()
 
     def log_message(self, fmt, *args):  # quiet: only errors
