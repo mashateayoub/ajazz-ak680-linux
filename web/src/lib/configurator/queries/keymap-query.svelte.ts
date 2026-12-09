@@ -20,7 +20,7 @@ import { Context, resource, type ResourceReturn } from "runed"
 import { toast } from "svelte-sonner"
 import { globalStateContext } from "../context.svelte"
 import { describeKeymap, keymapWrites } from "./changes"
-import { pendingChangesContext, Staged } from "./staged.svelte"
+import { pendingChangesContext, rebase, Staged } from "./staged.svelte"
 
 export class KeymapQuery {
   /** [base layer, Fn layer], one keycode per matrix slot */
@@ -65,11 +65,19 @@ export class KeymapQuery {
             (key) => metadata.keyNames[String(key)] ?? `key ${key}`,
             (keycode) => getKeycodeMetadata(keycode).name,
           ),
-        // an Fn edit that did not land belongs to the OS mode / Fn index it
-        // was made for; if a re-read found another, drop it
-        canRebase: () =>
-          this.#fn?.os === this.#writeFn?.os &&
-          this.#fn?.fnIndex === this.#writeFn?.fnIndex,
+        // Base edits that did not land stay pending. Fn edits belong to the
+        // OS mode / Fn index they were made for: if the re-read found
+        // another Fn layer, they are dropped.
+        merge: (base, fresh, next) => {
+          const sameFn =
+            this.#fn?.os === this.#writeFn?.os &&
+            this.#fn?.fnIndex === this.#writeFn?.fnIndex
+          return fresh.map((row, layer) =>
+            layer === LAYER_BASE || sameFn
+              ? rebase(base[layer], row, next[layer])
+              : row,
+          )
+        },
         write: async (base, next) => {
           const profile = this.#profile
           const fn = this.#fn

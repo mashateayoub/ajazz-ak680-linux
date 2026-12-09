@@ -77,11 +77,6 @@ export type StagedOptions<T> = {
   write: (base: T, next: T) => Promise<void>
   /** Run after a successful write (e.g. refetch data that depends on it). */
   after?: () => void
-  /**
-   * After a write: may edits that did not land be kept on top of the values
-   * read back? (No if they would now target something else.)
-   */
-  canRebase?: () => boolean
   /** Three-way merge for this setting (default: `rebase`, field by field). */
   merge?: (base: T, fresh: T, next: T) => T
 }
@@ -108,6 +103,8 @@ export class Staged<T> {
   unverified = $state(false)
   /** Bumped when the edit is dropped (profile switch), to stop recovery. */
   #generation = 0
+  /** Set by PendingChanges: the app's profile and the keyboard's, for checks. */
+  profiles?: { app: () => number; keyboard: () => Promise<number> }
 
   constructor(
     readonly resource: ResourceReturn<T>,
@@ -198,6 +195,7 @@ export class Staged<T> {
     if (base === undefined || next === undefined) return 0
     const count = this.changes.length
     const generation = this.#generation
+    const profile = this.profiles?.app()
     let writeError: unknown
     let failed = false
     try {
@@ -223,13 +221,20 @@ export class Staged<T> {
             `${this.options.label}: written, but the keyboard did not answer the read-back, so it is unverified. Press Apply again once it is awake.`,
           )
     }
+    // a profile switch on the keyboard that the poll hasn't seen yet: the
+    // values read back are another profile's, so they prove nothing
+    if (
+      this.options.perProfile &&
+      this.profiles &&
+      (await this.profiles.keyboard()) !== profile
+    ) {
+      this.resource.mutate(next)
+      throw new Error(
+        `${this.options.label}: the keyboard switched profile during Apply; nothing more was checked.`,
+      )
+    }
     this.unverified = false
     if (!sameValue(fresh, base)) this.options.after?.()
-    if (this.options.canRebase && !this.options.canRebase()) {
-      this.base = undefined
-      if (failed) throw writeError
-      return count
-    }
     const merged = (this.options.merge ?? rebase)(base, fresh, next)
     if (sameValue(fresh, merged)) {
       this.base = undefined
@@ -250,12 +255,21 @@ export class Staged<T> {
 /** All staged settings, in the order they are written. */
 export class PendingChanges {
   #items: Staged<never>[] = []
+
+  constructor(
+    readonly profiles?: {
+      app: () => number
+      keyboard: () => Promise<number>
+    },
+  ) {}
+
   applying = $state(false)
   /** Import, reset, profile switch, export or a discard re-read running. */
   #holds = $state(0)
 
   register<T>(staged: Staged<T>) {
     this.#items.push(staged as unknown as Staged<never>)
+    staged.profiles = this.profiles
     staged.lockReason = () =>
       this.applying
         ? "Wait until the changes have been applied."

@@ -150,7 +150,10 @@ describe("Staged", () => {
 
 describe("Staged recovery", () => {
   /** A section whose write fails after changing the keyboard to `landed`. */
-  function failing(landed: number[], extra?: { canRebase?: () => boolean }) {
+  function failing(
+    landed: number[],
+    extra?: { merge?: (b: number[], f: number[], n: number[]) => number[] },
+  ) {
     const keyboard: { value: number[]; readFails?: boolean } = {
       value: [1, 1],
     }
@@ -173,7 +176,8 @@ describe("Staged recovery", () => {
 
   it("does not carry edits over when they may target another layer", async () => {
     const { staged, pending, resource } = failing([1, 1], {
-      canRebase: () => false,
+      // like Fn edits after the Fn layer changed: none can be kept
+      merge: (_, fresh) => fresh,
     })
     staged.stage(() => [5, 6])
     await expect(pending.apply()).rejects.toThrow("asleep")
@@ -260,6 +264,34 @@ describe("Staged verification", () => {
     expect(pending.busy).toBe(false)
     expect(pending.dirty).toBe(false)
     expect(resource.current).toBe(5)
+  })
+})
+
+describe("Staged profile check", () => {
+  it("doesn't trust a read-back from another profile", async () => {
+    const keyboard = { value: 1 }
+    let keyboardProfile = 0
+    const resource = fakeResource(keyboard)
+    const pending = new PendingChanges({
+      app: () => 0,
+      keyboard: async () => keyboardProfile,
+    })
+    const staged = pending.register(
+      new Staged(resource, {
+        label: "Lighting",
+        perProfile: true,
+        describe: (a, b) => [`${a} → ${b}`],
+        write: async () => {
+          // switched on the keyboard before the write; profile 2 has value 5
+          keyboardProfile = 1
+          keyboard.value = 5
+        },
+      }),
+    )
+    staged.stage(() => 5)
+    await expect(pending.apply()).rejects.toThrow(/switched profile/)
+    // not cleared by the matching value of the other profile
+    expect(pending.dirty).toBe(true)
   })
 })
 

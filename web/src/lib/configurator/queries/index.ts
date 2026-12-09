@@ -13,6 +13,8 @@
  * this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { keyboardContext } from "$lib/keyboard"
+import { globalStateContext } from "../context.svelte"
 import { KeymapQuery, keymapQueryContext } from "./keymap-query.svelte"
 import {
   LiveTravelQuery,
@@ -25,7 +27,14 @@ import { TravelQuery, travelQueryContext } from "./travel-query.svelte"
 
 export function setConfiguratorQueryContext() {
   // queries register their staged edits here, in the order they are written
-  pendingChangesContext.set(new PendingChanges())
+  const keyboard = keyboardContext.get()
+  const globalState = globalStateContext.get()
+  pendingChangesContext.set(
+    new PendingChanges({
+      app: () => globalState.profile,
+      keyboard: () => keyboard.getProfile(),
+    }),
+  )
   keymapQueryContext.set(new KeymapQuery())
   travelQueryContext.set(new TravelQuery())
   liveTravelQueryContext.set(new LiveTravelQuery())

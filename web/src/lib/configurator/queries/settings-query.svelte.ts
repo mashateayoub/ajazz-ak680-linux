@@ -67,16 +67,18 @@ export class SettingsQuery {
       new Staged(this.lighting, {
         label: "Lighting",
         perProfile: true,
-        describe: describeLighting,
+        describe: (base, next) =>
+          describeLighting(base, normalizeLighting(next)),
         // the whole effect is one write: only the reviewed edits go on top
         // of what the keyboard has now (it may have changed on the keyboard)
-        merge: mergeLighting,
+        merge: (base, fresh, next) =>
+          mergeLighting(base, fresh, normalizeLighting(next)),
         write: async (base, next) => {
           // the profile these edits belong to, before anything is awaited
           const profile = this.#profile
           const fresh = await this.#keyboard.getLighting()
           await this.#keyboard.setLighting(
-            mergeLighting(base, fresh, next),
+            mergeLighting(base, fresh, normalizeLighting(next)),
             profile,
           )
         },
@@ -124,9 +126,9 @@ export class SettingsQuery {
       toast.info("Lighting is still loading; try again in a moment.")
       return false
     }
-    // stage what the effect can really store, so the review and the
-    // applied count match the keyboard
-    return this.stagedLighting.stage(() => normalizeLighting(lighting))
+    // the draft keeps the user's values (an effect tried in between must not
+    // change them); review, write and check use what the effect stores
+    return this.stagedLighting.stage(() => lighting)
   }
 
   setSleep(times: SleepTimes) {
