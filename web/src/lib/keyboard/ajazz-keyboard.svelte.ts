@@ -228,6 +228,24 @@ export function connectionOf(d: HIDDevice): "wired" | "dongle" | null {
   return null
 }
 
+/** The browser's device picker, for keyboards on `kinds` (default: both). */
+export async function requestKeyboards(
+  kinds: ("wired" | "dongle")[] = ["wired", "dongle"],
+) {
+  const ids = productIds()
+  const pids = kinds.flatMap((k) => [
+    ...ids[k === "wired" ? "wired" : "dongle"],
+  ])
+  return navigator.hid.requestDevice({
+    filters: pids.map((productId) => ({
+      vendorId: VENDOR_ID,
+      productId,
+      usagePage: USAGE_PAGE,
+      usage: USAGE,
+    })),
+  })
+}
+
 /** Pick the configuration interface: prefer the USB cable over the dongle. */
 function pick(devices: HIDDevice[]) {
   const { dongle, wired } = productIds()
@@ -266,18 +284,7 @@ export async function connect(
   }
   let hid =
     hidDevice ?? (choose ? undefined : pick(await navigator.hid.getDevices()))
-  if (!hid) {
-    const { dongle, wired } = productIds()
-    const granted = await navigator.hid.requestDevice({
-      filters: [...dongle, ...wired].map((productId) => ({
-        vendorId: VENDOR_ID,
-        productId,
-        usagePage: USAGE_PAGE,
-        usage: USAGE,
-      })),
-    })
-    hid = pick(granted)
-  }
+  if (!hid) hid = pick(await requestKeyboards())
   if (!hid) return null
   if (!hid.opened) await hid.open()
 

@@ -13,11 +13,20 @@ You should have received a copy of the GNU General Public License along with
 this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 
+<script lang="ts" module>
+  import { Context } from "runed"
+
+  /** Set by the page when it can switch the session to the USB cable. */
+  export const useCableContext = new Context<() => void>("ajazz-use-cable")
+</script>
+
 <script lang="ts">
-  import { MoonIcon } from "@lucide/svelte"
+  import { CableIcon, MoonIcon } from "@lucide/svelte"
+  import { Button } from "$lib/components/ui/button"
   import { keyboardContext } from "$lib/keyboard"
 
   const keyboard = keyboardContext.get()
+  const useCable = useCableContext.getOr(undefined)
 </script>
 
 {#if !keyboard.online}
@@ -33,9 +42,20 @@ this program. If not, see <https://www.gnu.org/licenses/>.
         key to wake it; unapplied changes stay pending.
       </span>
     </span>
-    <span
-      class="ml-auto size-2 shrink-0 animate-pulse rounded-full bg-release"
-      aria-hidden="true"
-    ></span>
+    {#if useCable && keyboard.wireless}
+      <Button
+        class="ml-auto h-7 shrink-0"
+        onclick={useCable}
+        size="sm"
+        variant="outline"
+      >
+        <CableIcon /> Use USB cable
+      </Button>
+    {:else}
+      <span
+        class="ml-auto size-2 shrink-0 animate-pulse rounded-full bg-release"
+        aria-hidden="true"
+      ></span>
+    {/if}
   </div>
 {/if}

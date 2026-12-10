@@ -29,6 +29,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     setConfiguratorStateContext,
   } from "./context.svelte"
   import ConfiguratorLayout from "./layout.svelte"
+  import { useCableContext } from "./offline-banner.svelte"
   import { setConfiguratorQueryContext } from "./queries"
   import { liveTravelQueryContext } from "./queries/live-travel-query.svelte"
   import { profileQueryContext } from "./queries/profile-query.svelte"
@@ -37,10 +38,16 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   let {
     keyboard,
     canLeave = $bindable(),
+    onUseCable,
   }: {
     keyboard: Keyboard
-    /** Set here: false (with a notice) while edits are pending or applying. */
-    canLeave?: () => boolean
+    /** Switch from the dongle to the USB cable (not in the demo). */
+    onUseCable?: () => void
+    /**
+     * Set here: false while edits are pending or calibration runs (with a
+     * notice unless `quiet`).
+     */
+    canLeave?: (quiet?: boolean) => boolean
   } = $props()
 
   const profilesTab = import("./profiles/profiles-tab.svelte")
@@ -53,6 +60,8 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   // svelte-ignore state_referenced_locally
   keyboardContext.set(keyboard)
   setConfiguratorStateContext()
+  // svelte-ignore state_referenced_locally
+  if (onUseCable) useCableContext.set(onUseCable)
   setConfiguratorQueryContext()
   // above the responsive layout: a relayout must not lose a running calibration
   const calibration = calibrationStateContext.set(new CalibrationState())
@@ -84,13 +93,13 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     toast.info("Apply or discard your pending changes first.")
   })
 
-  canLeave = () => {
+  canLeave = (quiet = false) => {
     if (calibration.step !== "idle") {
-      toast.info("Finish the calibration first.")
+      if (!quiet) toast.info("Finish the calibration first.")
       return false
     }
     if (!pending.dirty && !pending.busy) return true
-    toast.info("Apply or discard your pending changes first.")
+    if (!quiet) toast.info("Apply or discard your pending changes first.")
     return false
   }
 

@@ -19,13 +19,17 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import { Button } from "$lib/components/ui/button"
   import Configurator from "$lib/configurator/configurator.svelte"
   import type { Keyboard } from "$lib/keyboard"
-  import { connect, connectionOf } from "$lib/keyboard/ajazz-keyboard.svelte"
+  import {
+    connect,
+    connectionOf,
+    requestKeyboards,
+  } from "$lib/keyboard/ajazz-keyboard.svelte"
   import { onMount } from "svelte"
   import { toast } from "svelte-sonner"
 
   let keyboard: Keyboard | null = $state(null)
   const PLUG_DELAY = 500
-  let canLeave: (() => boolean) | undefined = $state()
+  let canLeave: ((quiet?: boolean) => boolean) | undefined = $state()
   const confirmLeave = () => canLeave?.() ?? true
   let connecting = $state(false)
   const hasWebHid = typeof navigator !== "undefined" && "hid" in navigator
@@ -62,6 +66,17 @@ this program. If not, see <https://www.gnu.org/licenses/>.
         }, PLUG_DELAY)
       } else if (kind === "wired" && keyboard.wireless) {
         const current = keyboard
+        // the keyboard moves to the cable, the dongle can't reach it anymore:
+        // follow it unless that would lose something
+        if (canLeave?.(true) ?? true) {
+          setTimeout(() => {
+            void switchTo(current, e.device).then(() => {
+              if (keyboard && !keyboard.wireless)
+                toast.success("Switched to the USB cable.")
+            })
+          }, PLUG_DELAY)
+          return
+        }
         toast.info("USB cable connected.", {
           action: {
             label: "Switch to USB",
@@ -91,14 +106,43 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     await handleConnect(false, to)
   }
 
+  // Unplugged (not closed by the user): if the keyboard is still reachable
+  // another way (cable pulled, dongle still in), continue there.
+  const followUnplug = async (closed: Keyboard) => {
+    const devices = await navigator.hid.getDevices()
+    const hid = (closed as { hid?: HIDDevice }).hid
+    if (!hid || devices.includes(hid)) return
+    if (!devices.some((d) => connectionOf(d) !== null)) return
+    clearTimeout(plugTimer)
+    plugTimer = setTimeout(() => {
+      if (!keyboard) void handleConnect()
+    }, PLUG_DELAY)
+  }
+
+  // first switch to the cable: the browser must be allowed to use it
+  const useCable = async () => {
+    const current = keyboard
+    if (!current || !confirmLeave()) return
+    let granted: HIDDevice[]
+    try {
+      granted = await requestKeyboards(["wired"])
+    } catch (err) {
+      toast.error(String(err))
+      return
+    }
+    const cable = granted.find((d) => connectionOf(d) === "wired")
+    if (cable) await switchTo(current, cable)
+  }
+
   const handleConnect = async (choose = false, device?: HIDDevice) => {
     if (connecting) return
     connecting = true
     try {
       keyboard = await connect(
-        ({ metadata: { name } }) => {
-          toast.success(`${name} disconnected.`)
+        (closed) => {
+          toast.success(`${closed.metadata.name} disconnected.`)
           keyboard = null
+          void followUnplug(closed)
         },
         { choose, hidDevice: device },
       )
@@ -116,7 +160,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 </script>
 
 {#if keyboard}
-  <Configurator {keyboard} bind:canLeave />
+  <Configurator {keyboard} bind:canLeave onUseCable={useCable} />
 {:else}
   <main class="relative flex flex-1 items-center overflow-hidden bench-grid">
     <div
