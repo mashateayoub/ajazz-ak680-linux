@@ -198,7 +198,13 @@ export class Staged<T> {
     const { base } = this
     const next = this.resource.current
     if (base === undefined || next === undefined) {
-      await this.resource.refetch()
+      // an edit made while reading would be replaced by the value read
+      this.reloading = true
+      try {
+        await this.resource.refetch()
+      } finally {
+        this.reloading = false
+      }
       return
     }
     const generation = this.#generation
@@ -315,6 +321,10 @@ export class Staged<T> {
   }
 }
 
+/** How long wake-up recovery waits for reads still running (100 ms × 80). */
+const RECOVER_WAIT = 100
+const RECOVER_WAIT_TRIES = 80
+
 /** All staged settings, in the order they are written. */
 export class PendingChanges {
   #items: Staged<never>[] = []
@@ -418,14 +428,16 @@ export class PendingChanges {
   /** Everything is being reloaded from the keyboard (e.g. factory reset). */
   /** Read again every section whose last read failed (the keyboard woke up). */
   recover() {
+    for (const s of this.#items) void this.#recover(s)
+  }
+
+  async #recover(s: Staged<never>) {
+    // a read still running may yet fail (its reply was lost): wait for it
+    for (let i = 0; i < RECOVER_WAIT_TRIES && s.resource.loading; i++)
+      await new Promise((r) => setTimeout(r, RECOVER_WAIT))
     // sections with edits are left to Apply / Discard, which read them again
-    for (const s of this.#items)
-      if (
-        s.resource.error !== undefined &&
-        !s.resource.loading &&
-        s.base === undefined
-      )
-        void s.refresh().catch(() => {})
+    if (s.resource.error !== undefined && !s.resource.loading && !s.base)
+      await s.refresh().catch(() => {})
   }
 
   forgetAll() {

@@ -94,7 +94,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   })
 
   canLeave = (quiet = false) => {
-    if (calibration.step !== "idle") {
+    if (calibration.step !== "idle" || calibration.busy) {
       if (!quiet) toast.info("Finish the calibration first.")
       return false
     }

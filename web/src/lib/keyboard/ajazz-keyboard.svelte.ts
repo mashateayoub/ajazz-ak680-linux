@@ -23,6 +23,9 @@ import {
   type KeyboardMetadata,
 } from "./metadata"
 
+/** Why a session ended: the device was pulled out, or closed by the app. */
+export type CloseReason = "unplugged" | "closed"
+
 const VENDOR_ID = 0x3151
 /** How often an offline keyboard behind the dongle is looked for. */
 const WATCH_INTERVAL = 1500
@@ -57,7 +60,7 @@ export class AjazzKeyboard implements Keyboard {
   }
 
   /** Called once when the session ends (unplug or manual disconnect). */
-  onClosed: (() => void) | null = null
+  onClosed: ((reason: CloseReason) => void) | null = null
 
   /**
    * The dongle reported the keyboard offline: ask it again now and then (in
@@ -74,28 +77,28 @@ export class AjazzKeyboard implements Keyboard {
     }, WATCH_INTERVAL)
   }
 
-  #closed() {
+  #closed(reason: CloseReason) {
     clearInterval(this.#watch)
     this.#watch = undefined
     const cb = this.onClosed
     this.onClosed = null
-    cb?.()
+    cb?.(reason)
   }
 
-  async disconnect() {
+  async disconnect(reason: CloseReason = "closed") {
     try {
       if (this.hid.opened) await this.hid.close()
     } finally {
-      this.#closed()
+      this.#closed(reason)
     }
   }
 
-  async forget() {
+  async forget(reason: CloseReason = "closed") {
     try {
       if (this.hid.opened) await this.hid.close()
       await this.hid.forget()
     } finally {
-      this.#closed()
+      this.#closed(reason)
     }
   }
 
@@ -262,12 +265,15 @@ function pick(devices: HIDDevice[]) {
  * browser already has permission for is used directly.
  */
 export async function connect(
-  onDisconnect: (k: Keyboard) => void,
+  onDisconnect: (k: Keyboard, reason: CloseReason) => void,
   {
     choose = false,
     hidDevice,
+    noPicker = false,
   }: {
     choose?: boolean
+    /** Only use devices the browser may already use (no user gesture). */
+    noPicker?: boolean
     /** Connect to this device (already permitted) instead of picking one. */
     hidDevice?: HIDDevice
   } = {},
@@ -284,7 +290,7 @@ export async function connect(
   }
   let hid =
     hidDevice ?? (choose ? undefined : pick(await navigator.hid.getDevices()))
-  if (!hid) hid = pick(await requestKeyboards())
+  if (!hid && !noPicker) hid = pick(await requestKeyboards())
   if (!hid) return null
   if (!hid.opened) await hid.open()
 
@@ -311,12 +317,12 @@ export async function connect(
       firmwareVersion,
     )
     const onHidDisconnect = (e: HIDConnectionEvent) => {
-      if (e.device === hid) keyboard.disconnect()
+      if (e.device === hid) keyboard.disconnect("unplugged")
     }
-    keyboard.onClosed = () => {
+    keyboard.onClosed = (reason) => {
       navigator.hid.removeEventListener("disconnect", onHidDisconnect)
       if (dongle) dongle.onOnlineChange = null
-      onDisconnect(keyboard)
+      onDisconnect(keyboard, reason)
     }
     if (dongle)
       dongle.onOnlineChange = (online) => keyboard.setOnline(online, dongle)
