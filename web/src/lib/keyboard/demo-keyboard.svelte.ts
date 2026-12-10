@@ -32,6 +32,7 @@ export class DemoKeyboard implements Keyboard {
   readonly id = "ajazz-demo"
   readonly demo = true
   readonly wireless = true
+  online = $state(true)
   readonly firmwareVersion = 0
   readonly metadata: KeyboardMetadata
 

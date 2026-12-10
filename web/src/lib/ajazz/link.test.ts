@@ -127,6 +127,21 @@ describe("DongleLink", () => {
     await expect(link.query([0x87])).rejects.toBeInstanceOf(NotOnlineError)
   })
 
+  it("reports when the keyboard goes offline and comes back", async () => {
+    const dongle = new FakeDongle()
+    const link = new DongleLink(dongle, noSleep, () => 0)
+    const seen: boolean[] = []
+    link.onOnlineChange = (online) => seen.push(online)
+    await link.readStatus()
+    await link.readStatus()
+    dongle.keyboardAsleep = true
+    await link.readStatus()
+    dongle.keyboardAsleep = false
+    await link.readStatus()
+    // only changes are reported
+    expect(seen).toEqual([true, false, true])
+  })
+
   it("times out when the keyboard never answers", async () => {
     const dongle = new FakeDongle()
     let t = 0

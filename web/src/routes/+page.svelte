@@ -19,10 +19,19 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import { Button } from "$lib/components/ui/button"
   import Configurator from "$lib/configurator/configurator.svelte"
   import type { Keyboard } from "$lib/keyboard"
-  import { connect } from "$lib/keyboard/ajazz-keyboard.svelte"
+  import {
+    connect,
+    connectionOf,
+    requestKeyboards,
+    type CloseReason,
+  } from "$lib/keyboard/ajazz-keyboard.svelte"
+  import { onMount } from "svelte"
   import { toast } from "svelte-sonner"
 
   let keyboard: Keyboard | null = $state(null)
+  const PLUG_DELAY = 500
+  let canLeave: ((quiet?: boolean) => boolean) | undefined = $state()
+  const confirmLeave = () => canLeave?.() ?? true
   let connecting = $state(false)
   const hasWebHid = typeof navigator !== "undefined" && "hid" in navigator
 
@@ -42,16 +51,105 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     return pts.join(" ")
   })()
 
-  const handleConnect = async (choose = false) => {
+  /** Ends with `keyboard = null` unless another session already replaced it. */
+  const onClosed = (closed: Keyboard, reason: CloseReason) => {
+    if (keyboard !== closed) return
+    keyboard = null
+    toast.success(`${closed.metadata.name} disconnected.`)
+    // pulled out (not closed by the user): if it is still reachable another
+    // way (cable pulled, dongle still in), continue there
+    if (reason === "unplugged") scheduleAuto()
+  }
+
+  /** Connect to a permitted device after a moment, never opening the picker. */
+  let plugTimer: ReturnType<typeof setTimeout> | undefined
+  const scheduleAuto = () => {
+    clearTimeout(plugTimer)
+    plugTimer = setTimeout(() => {
+      if (!keyboard) void handleConnect({ auto: true })
+    }, PLUG_DELAY)
+  }
+
+  // A keyboard plugged in (or the dongle plugged back) that this browser may
+  // already use: connect to it without a click. The cable plugged in while on
+  // the dongle: the keyboard moves to it, so the app follows.
+  onMount(() => {
+    if (!hasWebHid) return
+    const onHidConnect = (e: HIDConnectionEvent) => {
+      const kind = connectionOf(e.device)
+      if (!kind) return
+      if (!keyboard) {
+        scheduleAuto()
+      } else if (kind === "wired" && keyboard.wireless) {
+        const current = keyboard
+        if (canLeave?.(true) ?? true) {
+          setTimeout(() => void switchTo(current, e.device), PLUG_DELAY)
+          return
+        }
+        toast.info("USB cable connected.", {
+          action: {
+            label: "Switch to USB",
+            onClick: () => void switchTo(current, e.device),
+          },
+        })
+      }
+    }
+    navigator.hid.addEventListener("connect", onHidConnect)
+    return () => {
+      clearTimeout(plugTimer)
+      navigator.hid.removeEventListener("connect", onHidConnect)
+    }
+  })
+
+  /** Move the session to `to`; the old one is closed only once that worked. */
+  const switchTo = async (from: Keyboard, to: HIDDevice) => {
+    if (keyboard !== from || connecting) return
+    // the configurator asks before leaving with unapplied changes
+    if (!confirmLeave()) return
     connecting = true
     try {
-      keyboard = await connect(
-        ({ metadata: { name } }) => {
-          toast.success(`${name} disconnected.`)
-          keyboard = null
-        },
-        { choose },
+      const next = await connect(onClosed, { hidDevice: to })
+      if (!next) return
+      // asked again: something may have been staged while connecting
+      if (keyboard !== from || !confirmLeave()) {
+        await next.disconnect()
+        return
+      }
+      keyboard = next
+      await from.disconnect().catch(() => {})
+      toast.success(
+        `Switched to the ${next.wireless ? "dongle" : "USB cable"}.`,
       )
+    } catch (err) {
+      toast.error(`Could not switch: ${err}`)
+    } finally {
+      connecting = false
+    }
+  }
+
+  // first switch to the cable: the browser must be allowed to use it
+  const useCable = async () => {
+    const current = keyboard
+    if (!current || !confirmLeave()) return
+    let granted: HIDDevice[]
+    try {
+      granted = await requestKeyboards(["wired"])
+    } catch (err) {
+      toast.error(String(err))
+      return
+    }
+    const cable = granted.find((d) => connectionOf(d) === "wired")
+    if (cable) await switchTo(current, cable)
+  }
+
+  const handleConnect = async ({
+    choose = false,
+    auto = false,
+  }: { choose?: boolean; auto?: boolean } = {}) => {
+    if (connecting) return
+    connecting = true
+    try {
+      keyboard = await connect(onClosed, { choose, noPicker: auto })
       if (keyboard) {
         toast.success(
           `Connected to ${keyboard.metadata.name} (${keyboard.wireless ? "2.4 GHz" : "USB"}).`,
@@ -66,7 +164,9 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 </script>
 
 {#if keyboard}
-  <Configurator {keyboard} />
+  {#key keyboard}
+    <Configurator {keyboard} bind:canLeave onUseCable={useCable} />
+  {/key}
 {:else}
   <main class="relative flex flex-1 items-center overflow-hidden bench-grid">
     <div
@@ -110,7 +210,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
         <button
           class="mt-4 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50"
           disabled={!hasWebHid || connecting}
-          onclick={() => handleConnect(true)}
+          onclick={() => handleConnect({ choose: true })}
         >
           Choose another device (switch between dongle and USB cable)
         </button>

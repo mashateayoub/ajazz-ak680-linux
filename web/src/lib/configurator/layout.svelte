@@ -23,6 +23,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import ApplyBar from "./apply-bar.svelte"
   import { globalStateContext } from "./context.svelte"
   import { MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, tabLabel } from "./lib/layout"
+  import OfflineBanner from "./offline-banner.svelte"
   import ProfileSelect from "./profile-select.svelte"
   import ConfiguratorSidebar from "./sidebar/sidebar.svelte"
 
@@ -75,6 +76,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
             <ThemeSwitcher />
           </div>
         </header>
+        <OfflineBanner />
         <main class="flex flex-1 flex-col">{@render children?.()}</main>
       </Sidebar.Inset>
     </Sidebar.Provider>

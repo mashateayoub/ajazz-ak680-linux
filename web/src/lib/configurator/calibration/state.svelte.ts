@@ -19,6 +19,8 @@ import { SvelteMap } from "svelte/reactivity"
 /** Deepest travel seen per key while the full-travel calibration runs. */
 export class CalibrationState {
   step: "idle" | "rest" | "travel" = $state("idle")
+  /** A start or stop command is on its way to the keyboard. */
+  busy = $state(false)
   deepest = new SvelteMap<number, number>()
 
   record(travel: number[] | undefined) {
