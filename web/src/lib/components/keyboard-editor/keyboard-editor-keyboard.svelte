@@ -56,7 +56,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
       <div class="absolute inset-0 grid place-items-center">
         <!-- the plate: keys sit on a recessed tray -->
         <div
-          class="rounded-[0.9em] bg-linear-to-b from-black/25 to-black/10 p-[0.45em] shadow-[inset_0_0.1em_0.4em_rgb(0_0_0/0.35),0_0_0_1px_var(--border)] dark:from-black/45 dark:to-black/20"
+          class="rounded-[0.9em] p-[0.45em] shadow-[inset_0_0.1em_0.4em_rgb(0_0_0/0.35),0_0_0_1px_var(--border)] glass-plate"
         >
           <div
             class="relative"

@@ -33,7 +33,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 <section
   class={cn(
-    "flex flex-col gap-5 rounded-lg border bg-card/70 p-4 shadow-[inset_0_1px_0_oklch(1_0_0/4%)]",
+    "glass flex flex-col gap-5 rounded-lg border bg-card p-4",
     tone === "danger" && "border-destructive/30 bg-destructive/5",
     className,
   )}
