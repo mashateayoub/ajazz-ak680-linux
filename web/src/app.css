@@ -55,6 +55,19 @@
   --cap-side-lo: oklch(0.78 0.008 95);
   --cap-legend: oklch(0.28 0.012 255);
   --cap-shadow: oklch(0.2 0.012 255 / 22%);
+  --glass-tint: oklch(1 0 0 / 38%);
+  --glass-bright: 1.06;
+  --glass-rim: oklch(1 0 0 / 95%);
+  --glass-rim-lo: oklch(1 0 0 / 55%);
+  --glass-edge: oklch(0.2 0.012 255 / 10%);
+  --glass-sheen: linear-gradient(
+    170deg,
+    oklch(1 0 0 / 55%),
+    oklch(1 0 0 / 0%) 48%,
+    oklch(1 0 0 / 12%)
+  );
+  --plate-glow-a: oklch(0.8 0.12 152 / 55%);
+  --plate-glow-b: oklch(0.82 0.1 250 / 45%);
 }
 
 .dark {
@@ -100,6 +113,19 @@
   --cap-side-lo: oklch(0.17 0.01 255);
   --cap-legend: oklch(0.9 0.006 255);
   --cap-shadow: oklch(0 0 0 / 55%);
+  --glass-tint: oklch(1 0 0 / 6%);
+  --glass-bright: 1.15;
+  --glass-rim: oklch(1 0 0 / 45%);
+  --glass-rim-lo: oklch(1 0 0 / 14%);
+  --glass-edge: oklch(1 0 0 / 9%);
+  --glass-sheen: linear-gradient(
+    170deg,
+    oklch(1 0 0 / 16%),
+    oklch(1 0 0 / 0%) 45%,
+    oklch(1 0 0 / 4%)
+  );
+  --plate-glow-a: oklch(0.6 0.15 152 / 40%);
+  --plate-glow-b: oklch(0.55 0.14 250 / 35%);
 }
 
 @theme inline {
@@ -180,6 +206,19 @@
 }
 
 /* measurement-paper backdrop for the work area */
+/* what the glass caps refract: two soft glows under the keys */
+@utility glass-plate {
+  background:
+    radial-gradient(60% 90% at 18% 20%, var(--plate-glow-a), transparent 70%),
+    radial-gradient(55% 80% at 85% 85%, var(--plate-glow-b), transparent 70%),
+    repeating-linear-gradient(
+      90deg,
+      oklch(0.5 0 0 / 7%) 0 1px,
+      transparent 1px 0.5em
+    ),
+    linear-gradient(180deg, oklch(0 0 0 / 25%), oklch(0 0 0 / 10%));
+}
+
 @utility bench-grid {
   background-color: var(--background);
   background-image:
@@ -218,10 +257,16 @@
     font-weight: 500;
     line-height: 1em;
     white-space: pre-wrap;
-    background: linear-gradient(180deg, var(--cap-side), var(--cap-side-lo));
+    /* liquid glass: the cap bends and frosts the plate behind it
+       (#glass-refract is defined once in keyboard-editor-keyboard) */
+    background: var(--glass-tint);
+    backdrop-filter: url(#glass-refract) blur(0.08em) saturate(170%)
+      brightness(var(--glass-bright));
     box-shadow:
-      0 0.12em 0.18em var(--cap-shadow),
-      inset 0 0 0 1px oklch(1 0 0 / 4%);
+      inset 0 0.05em 0.02em -0.01em var(--glass-rim),
+      inset 0 -0.06em 0.05em -0.03em var(--glass-rim-lo),
+      inset 0 0 0 1px var(--glass-edge),
+      0 0.14em 0.3em -0.06em var(--cap-shadow);
     padding-bottom: 0.22em;
     transition:
       box-shadow 160ms ease,
@@ -245,8 +290,8 @@
         ),
         transparent 70%
       ),
-      linear-gradient(180deg, var(--cap-top-hi), var(--cap-top));
-    box-shadow: 0 0.04em 0 oklch(1 0 0 / 6%) inset;
+      var(--glass-sheen);
+    box-shadow: none;
     transform: translateY(calc(var(--press) * 0.16em));
     transition:
       transform 70ms linear,
@@ -267,7 +312,7 @@
         ),
         transparent 70%
       ),
-      linear-gradient(180deg, var(--cap-top-hi), var(--cap-top));
+      var(--glass-sheen);
   }
   /* an outline, so focus stays visible on selected (box-shadow) caps too */
   .keycap:focus-visible {
@@ -279,6 +324,8 @@
     box-shadow:
       0 0 0 0.07em var(--signal),
       0 0 0.9em -0.1em color-mix(in oklch, var(--signal) 45%, transparent),
+      inset 0 0.05em 0.02em -0.01em var(--glass-rim),
+      inset 0 -0.06em 0.05em -0.03em var(--glass-rim-lo),
       0 0.12em 0.18em var(--cap-shadow);
   }
   .keycap[data-state="on"]::before,
@@ -293,7 +340,7 @@
         ),
         transparent 75%
       ),
-      linear-gradient(180deg, var(--cap-top-hi), var(--cap-top));
+      var(--glass-sheen);
   }
   /* lighting preview: --led tints the face, glows underneath, lights legends */
   .keycap.led {
@@ -301,6 +348,8 @@
     color: var(--led-legend, var(--cap-legend));
     box-shadow:
       0 0 0.9em -0.2em var(--led),
+      inset 0 0.05em 0.02em -0.01em var(--glass-rim),
+      inset 0 -0.06em 0.05em -0.03em var(--glass-rim-lo),
       0 0.12em 0.18em var(--cap-shadow);
     cursor: default;
   }
@@ -311,7 +360,7 @@
         color-mix(in oklch, var(--led) 40%, transparent),
         transparent 75%
       ),
-      linear-gradient(180deg, var(--cap-top-hi), var(--cap-top));
+      var(--glass-sheen);
   }
   .keycap:disabled {
     cursor: default;
