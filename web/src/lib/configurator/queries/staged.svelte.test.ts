@@ -409,6 +409,23 @@ describe("Staged sync", () => {
     expect(staged.base).toBeUndefined()
   })
 
+  it("keeps a draft the keyboard's new effect can't store", async () => {
+    const { keyboard, resource, staged, read } = setupSync()
+    // like Custom picture (a = 13), which forces the brightness (b)
+    const store = (v: V) => (v.a === 13 ? { ...v, b: 4 } : v)
+    staged.options.merge = (base, fresh, next) =>
+      store(rebase(base, fresh, next))
+    staged.options.mergeDraft = rebase
+    staged.stage((v) => ({ ...v, b: 2 }))
+    keyboard.value = { a: 13, b: 4 }
+    await staged.sync(read)
+    expect(resource.current).toEqual({ a: 13, b: 2 })
+    keyboard.value = { a: 3, b: 1 }
+    await staged.sync(read)
+    expect(resource.current).toEqual({ a: 3, b: 2 })
+    expect(staged.dirty).toBe(true)
+  })
+
   it("does nothing when nothing usable was read or it is held", async () => {
     const { keyboard, resource, pending, staged, read } = setupSync()
     await staged.sync(async () => undefined)

@@ -79,6 +79,11 @@ export type StagedOptions<T> = {
   after?: () => void
   /** Three-way merge for this setting (default: `rebase`, field by field). */
   merge?: (base: T, fresh: T, next: T) => T
+  /**
+   * The same for a draft that stays unapplied (`sync`), if `merge` reduces it
+   * to what the keyboard would store.
+   */
+  mergeDraft?: (base: T, fresh: T, next: T) => T
 }
 
 /**
@@ -252,7 +257,11 @@ export class Staged<T> {
       const next =
         base === undefined
           ? fresh
-          : (this.options.merge ?? rebase)(base, fresh, shown)
+          : (this.options.mergeDraft ?? this.options.merge ?? rebase)(
+              base,
+              fresh,
+              shown,
+            )
       if (!sameValue(next, shown)) this.resource.mutate(next)
       if (base !== undefined)
         this.base = sameValue(fresh, next) ? undefined : fresh

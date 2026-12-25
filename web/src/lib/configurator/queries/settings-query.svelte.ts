@@ -82,6 +82,9 @@ export class SettingsQuery {
           normalizeLighting(
             mergeLighting(base, fresh, normalizeLighting(next)),
           ),
+        // an edit the keyboard's new effect can't use stays in the draft, for
+        // when the effect changes again
+        mergeDraft: mergeLighting,
         write: async (base, next) => {
           // the profile these edits belong to, before anything is awaited
           const profile = this.#profile
@@ -153,6 +156,7 @@ export class SettingsQuery {
     }
     if (!this.lightingReady) return
     const profile = this.#profile
+    const { dirty } = this.stagedLighting
     await this.stagedLighting
       .sync(async () => {
         const fresh = await this.#keyboard.getLighting()
@@ -165,6 +169,10 @@ export class SettingsQuery {
           : undefined
       })
       .catch(() => {})
+    if (dirty && this.stagedLighting.base && !this.stagedLighting.dirty)
+      toast.info(
+        "The effect set on the keyboard can't use your unapplied lighting change.",
+      )
   }
 
   setLighting(lighting: Lighting) {
