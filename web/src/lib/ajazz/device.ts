@@ -45,6 +45,9 @@ export const TRAVEL_SUBS = {
 /** The keyboard is busy for 200 ms and more after a write. */
 const STALE_RETRIES = 10
 const STALE_WAIT = 30
+/** Replies without a header: confirms that the zeros are what is stored. */
+const EMPTY_RETRIES = 2
+const EMPTY_WAIT = 5
 
 /** Battery from one dongle status; `last` is the last fresh level, if any. */
 export function batteryFromStatus(
@@ -67,19 +70,21 @@ export class AjazzDevice {
   #writing = false
 
   private async q(p: P.Packet, link: Link = this.link): Promise<Uint8Array> {
-    // Replies without an echo of the header (arrays, macros) can't be told
-    // from the acknowledgement or from the values before the write: wait
-    // until a read that has one is answered.
-    if (!p.echo && this.#writing) await this.q(P.getProfile(), link)
+    // Until a write is done, reads return its acknowledgement or the values
+    // before it. The profile is answered only afterwards: wait for that.
+    const profile = p.msg[0] === P.CMD.GET_PROFILE
+    if (this.#writing && !profile) await this.q(P.getProfile(), link)
     let r = await link.query(p.msg, p.checksum, p.delay)
-    // A read right after a write can pick up the write's all-zero
-    // acknowledgement (seen as lighting "Off" after a colour change): ask
-    // again. Bounded, and the last reply is used if it never changes.
-    for (let i = 0; i < STALE_RETRIES && P.isStaleReply(p, r); i++) {
-      await sleep(STALE_WAIT)
+    // Now and then a read is answered with zeros only (seen as lighting "Off"
+    // after a colour change), or picks up the acknowledgement of a write: ask
+    // again. Bounded, and the last reply is used if it never changes. Without
+    // a header zeros can be the real values, so fewer tries have to do.
+    const tries = p.echo ? STALE_RETRIES : p.live ? 0 : EMPTY_RETRIES
+    for (let i = 0; i < tries && P.isStaleReply(p, r); i++) {
+      await sleep(p.echo ? STALE_WAIT : EMPTY_WAIT)
       r = await link.query(p.msg, p.checksum, p.delay)
     }
-    if (p.echo) this.#writing = false
+    if (profile) this.#writing = false
     return r
   }
 
