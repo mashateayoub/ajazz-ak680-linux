@@ -51,7 +51,7 @@ const reply = (...bytes: number[]) => {
 }
 
 describe("stale write acknowledgements", () => {
-  it("are recognised only for reads that echo their header", () => {
+  it("are replies of zeros only", () => {
     expect(isStaleReply(getLighting(), reply())).toBe(true)
     expect(isStaleReply(getLighting(), reply(135, 0, 4))).toBe(false)
   })
@@ -100,5 +100,39 @@ describe("reads after a write", () => {
     expect(link.asked).toEqual([132, 132, 132, 132, 229, 229])
     await device.array(7)
     expect(link.asked).toHaveLength(8) // nothing written: no extra read
+  })
+
+  it("wait for reads that echo their header too", async () => {
+    const link = new BusyLink()
+    const device = new AjazzDevice(new SerialLink(link))
+    await device.setKey(1, 2, 0, 0x1e00)
+    await device.keymap(1, 2, [0])
+    expect(link.asked).toEqual([132, 132, 132, 132, 138])
+  })
+})
+
+describe("a lost reply", () => {
+  const page = (value: number) => new Uint8Array(64).fill(value)
+
+  it("isn't taken for an array of zeros", async () => {
+    const link = new QueueLink([page(7), page(0), page(8)])
+    const modes = await new AjazzDevice(new SerialLink(link)).array(7)
+    expect(modes.slice(63, 65)).toEqual([7, 8])
+  })
+
+  it("doesn't change the other keys of a page that is written back", async () => {
+    const link = new QueueLink([page(7), page(0), page(8)])
+    const written: number[] = []
+    link.write = async (msg?: ArrayLike<number>) => {
+      written.push(...Array.from(msg!).slice(8))
+    }
+    await new AjazzDevice(new SerialLink(link)).patchArray(7, [70], 1)
+    expect(written.filter((v) => v === 0)).toHaveLength(0)
+  })
+
+  it("is asked for again only a few times: zeros may be stored", async () => {
+    const link = new QueueLink([])
+    await new AjazzDevice(new SerialLink(link)).array(7)
+    expect(link.queries).toBe(6)
   })
 })
