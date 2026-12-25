@@ -82,6 +82,9 @@ export class SettingsQuery {
           normalizeLighting(
             mergeLighting(base, fresh, normalizeLighting(next)),
           ),
+        // an edit the keyboard's new effect can't use stays in the draft, for
+        // when the effect changes again
+        mergeDraft: mergeLighting,
         write: async (base, next) => {
           // the profile these edits belong to, before anything is awaited
           const profile = this.#profile
@@ -136,6 +139,40 @@ export class SettingsQuery {
   /** Whether `lighting` shows the current profile, so it can be edited. */
   get lightingReady() {
     return this.lightingProfile === this.#profile && !this.lighting.loading
+  }
+
+  /**
+   * Show lighting changed with the keyboard's own Fn shortcuts, keeping
+   * unapplied edits. Runs in the background: failures are left to the next
+   * call.
+   */
+  async syncLighting() {
+    if (!this.#keyboard.online) return
+    if (this.lighting.error !== undefined) {
+      // the first read failed: nothing is shown yet
+      if (!this.lighting.loading && !this.stagedLighting.base)
+        await this.stagedLighting.refresh().catch(() => {})
+      return
+    }
+    if (!this.lightingReady) return
+    const profile = this.#profile
+    const { dirty } = this.stagedLighting
+    await this.stagedLighting
+      .sync(async () => {
+        const fresh = await this.#keyboard.getLighting()
+        const known = this.stagedLighting.base ?? this.lighting.current
+        if (sameValue(fresh, known)) return undefined
+        // another profile's lighting (switched on the keyboard, not noticed
+        // yet) isn't a change to this one
+        return (await this.#keyboard.getProfile()) === profile
+          ? fresh
+          : undefined
+      })
+      .catch(() => {})
+    if (dirty && this.stagedLighting.base && !this.stagedLighting.dirty)
+      toast.info(
+        "The effect set on the keyboard can't use your unapplied lighting change.",
+      )
   }
 
   setLighting(lighting: Lighting) {
