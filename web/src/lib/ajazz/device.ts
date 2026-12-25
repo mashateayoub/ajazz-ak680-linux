@@ -81,14 +81,26 @@ export function batteryFromStatus(
 export class AjazzDevice {
   constructor(readonly link: SerialLink) {}
 
-  /** A write was sent and no reply since has shown that it is done. */
+  /**
+   * A write was sent and no reply since has shown that it is done. Only used
+   * while holding the link, so it follows the order of the traffic.
+   */
   #writing = false
 
-  private async q(p: P.Packet, link: Link = this.link): Promise<Uint8Array> {
+  /** Send a query; `link` is the batch's link when called within one. */
+  private q(p: P.Packet, link?: Link): Promise<Uint8Array> {
+    return link ? this.query(p, link) : this.link.batch((l) => this.query(p, l))
+  }
+
+  private w(p: P.Packet, link?: Link): Promise<void> {
+    return link ? this.write(p, link) : this.link.batch((l) => this.write(p, l))
+  }
+
+  private async query(p: P.Packet, link: Link): Promise<Uint8Array> {
     // Until a write is done, reads return its acknowledgement or the values
     // before it. The profile is answered only afterwards: wait for that.
     const profile = p.msg[0] === P.CMD.GET_PROFILE
-    if (this.#writing && !profile) await this.q(P.getProfile(), link)
+    if (this.#writing && !profile) await this.query(P.getProfile(), link)
     let r = await link.query(p.msg, p.checksum, p.delay)
     // Now and then a read is answered with zeros only (seen as lighting "Off"
     // after a colour change), or picks up the acknowledgement of a write: ask
@@ -99,11 +111,11 @@ export class AjazzDevice {
       await sleep(p.echo ? STALE_WAIT : EMPTY_WAIT)
       r = await link.query(p.msg, p.checksum, p.delay)
     }
-    if (profile) this.#writing = false
+    if (profile && !P.isStaleReply(p, r)) this.#writing = false
     return r
   }
 
-  private w(p: P.Packet, link: Link = this.link) {
+  private write(p: P.Packet, link: Link) {
     this.#writing = true
     return link.write(p.msg, p.checksum, p.delay)
   }
