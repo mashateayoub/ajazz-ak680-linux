@@ -54,14 +54,22 @@ const EVERYTHING: Macro = {
 
 describe("macro keycodes", () => {
   it("name the slot and how it is played", () => {
-    expect(macroKeycode(3, MacroPlay.HELD)).toBe(0x09020300)
-    expect(decodeMacroKeycode(0x09020300)).toEqual({ index: 3, play: 2 })
+    // two steps of 128 bytes per slot: [9, 0, 2, 0] played the macro at 256
+    expect(macroKeycode(1, MacroPlay.TIMES)).toBe(0x09000200)
+    expect(macroKeycode(3, MacroPlay.HELD)).toBe(0x09020600)
+    expect(decodeMacroKeycode(0x09020600)).toEqual({ index: 3, play: 2 })
+    expect(decodeMacroKeycode(macroKeycode(31, MacroPlay.TOGGLE))).toEqual({
+      index: 31,
+      play: 1,
+    })
   })
 
   it("are told apart from everything else", () => {
     expect(decodeMacroKeycode(hidKeycode(4))).toBeNull()
-    expect(decodeMacroKeycode(0x09030300)).toBeNull()
-    expect(decodeMacroKeycode(0x09003200)).toBeNull()
+    expect(decodeMacroKeycode(0x09030200)).toBeNull()
+    // behind the last slot, and in the middle of one
+    expect(decodeMacroKeycode(0x09004000)).toBeNull()
+    expect(decodeMacroKeycode(0x09000300)).toBeNull()
   })
 })
 
