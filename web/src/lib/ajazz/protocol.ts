@@ -36,7 +36,6 @@ export const CMD = {
   SET_SLEEPTIME: 17,
   SET_MAGNETISM_REPORT: 27,
   SET_MAGNETISM_CAL: 28,
-  SET_KEY_MAGNETISM_MODE: 29,
   SET_MAGNETISM_CALMAX: 30,
   SET_MAGNETISM_BY_ARR: 101,
   PREPARE: 0xfe,
@@ -49,7 +48,6 @@ export const CMD = {
   GET_REV: 143,
   GET_FN: 144,
   GET_SLEEPTIME: 145,
-  GET_KEY_MAGNETISM_MODE: 157,
   GET_MAGNETISM_BY_ARR: 229,
 } as const
 
@@ -354,27 +352,6 @@ export const setKeyParam = (
     0,
     0,
     ...data,
-  ])
-
-export type MagnetismPreset = "comfort" | "sensitive" | "gaming" | "custom"
-const PRESETS: MagnetismPreset[] = ["comfort", "sensitive", "gaming", "custom"]
-export type MagnetismMode = {
-  preset: MagnetismPreset
-  keyboardDisabled: boolean
-  gamepadEnabled: boolean
-}
-export const getMagnetismMode = () => echoed([CMD.GET_KEY_MAGNETISM_MODE])
-export const decodeMagnetismMode = (r: Uint8Array): MagnetismMode => ({
-  preset: PRESETS[r[1]] ?? "comfort",
-  keyboardDisabled: r[2] === 1,
-  gamepadEnabled: r[3] === 1,
-})
-export const setMagnetismMode = (m: MagnetismMode) =>
-  bit7([
-    CMD.SET_KEY_MAGNETISM_MODE,
-    PRESETS.indexOf(m.preset),
-    m.keyboardDisabled ? 1 : 0,
-    m.gamepadEnabled ? 1 : 0,
   ])
 
 /** Calibration: rest position [28,1] .. [28,0]; full travel [30,1] .. press every key .. [30,0]. */

@@ -22,7 +22,6 @@ import {
   type KeyboardOptions,
   type Keycode,
   type Lighting,
-  type MagnetismMode,
   type SleepTimes,
 } from "$lib/ajazz/protocol"
 import { displayTravel } from "$lib/distance"
@@ -117,26 +116,6 @@ export function describeTravel(
     lines.push(
       `Rapid Trigger ${rt(next[group[0]]) ? "on" : "off"} · ${keyList(group, name)}`,
     )
-  return lines
-}
-
-export const PRESET_NAMES: Record<MagnetismMode["preset"], string> = {
-  comfort: "Comfort",
-  sensitive: "Sensitive",
-  gaming: "Gaming",
-  custom: "Custom",
-}
-
-export function describeMode(base: MagnetismMode, next: MagnetismMode) {
-  const lines: string[] = []
-  if (base.preset !== next.preset)
-    lines.push(
-      `Preset: ${PRESET_NAMES[base.preset]} → ${PRESET_NAMES[next.preset]}`,
-    )
-  if (base.gamepadEnabled !== next.gamepadEnabled)
-    lines.push(`Gamepad mode ${next.gamepadEnabled ? "on" : "off"}`)
-  if (base.keyboardDisabled !== next.keyboardDisabled)
-    lines.push(`Keyboard output ${next.keyboardDisabled ? "off" : "on"}`)
   return lines
 }
 
