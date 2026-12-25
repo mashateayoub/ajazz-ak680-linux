@@ -283,6 +283,27 @@ Trigger) is independent of the mode and is kept.
 Per-key parameter reads (`[229, sub, 0, index]`) reply with the raw data from
 byte 0, without a header.
 
+### Macros
+
+50 slots, shared by all profiles.  A key plays slot `n` with the keycode
+`[9, play, n, 0]`; `play` is 0 = as often as the macro says, 1 = until the key
+is pressed again, 2 = while it is held.
+
+A macro is read in pages of 64 raw bytes (no header, up to four pages) and
+written in pages of 56.  The buffer starts with the repeat count (u16 LE),
+followed by the events and four zero bytes:
+
+| event | bytes |
+|---|---|
+| key | `[HID usage 4..239, flags]`; the modifiers are 224..231 |
+| mouse button | `[240 + n, flags]`, n = left, right, middle, 4, 5 |
+| mouse move | `[249, flags, dx, dy]`, signed |
+| pause | `[0, 0, u16 LE ms]` |
+
+Bit 7 of the flags means "pressed"; the low 7 bits are the pause after the
+event in ms.  If they are 0, the pause follows as u16 LE.  The vendor UI stops
+at 248 bytes.  From the vendor code; not all of it was tried on the keyboard.
+
 Verified read-only on the AK680 MAX over the dongle (2026-12-08): device id
 2343, firmware 0x0315, profile, battery (dongle `[F7]`, 51 % on 2026-12-09), options, lighting (custom picture 1:
 `87 0d 04 04 00 00 c8 c8`), sleep times, magnetism preset, single-key keymap

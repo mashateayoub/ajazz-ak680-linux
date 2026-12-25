@@ -1,0 +1,179 @@
+/*
+ * This program is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free Software
+ * Foundation, either version 3 of the License, or (at your option) any later
+ * version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE. See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along with
+ * this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+import { describe, expect, it } from "vitest"
+import { AjazzDevice } from "./device"
+import { SerialLink, type Link } from "./link"
+import {
+  decodeMacro,
+  decodeMacroKeycode,
+  encodeMacro,
+  MACRO_MAX_BYTES,
+  macroIsComplete,
+  macroKeycode,
+  MacroPlay,
+  UnknownMacroError,
+  type Macro,
+  type MacroEvent,
+} from "./macros"
+import { hidKeycode, setMacroPages } from "./protocol"
+
+const key = (usage: number, down: boolean, delay: number): MacroEvent => ({
+  type: "key",
+  usage,
+  down,
+  delay,
+})
+const ended = (bytes: Uint8Array) => Uint8Array.from([...bytes, 0, 0, 0, 0])
+
+const EVERYTHING: Macro = {
+  repeat: 300,
+  events: [
+    { type: "pause", delay: 1000 },
+    key(4, true, 0),
+    key(4, false, 127),
+    key(0xe1, true, 128),
+    { type: "button", button: 4, down: true, delay: 5 },
+    { type: "button", button: 4, down: false, delay: 0xffff },
+    { type: "move", dx: -127, dy: 5, delay: 3 },
+    { type: "move", dx: 0, dy: 0, delay: 500 },
+    key(0xe1, false, 0),
+  ],
+}
+
+describe("macro keycodes", () => {
+  it("name the slot and how it is played", () => {
+    expect(macroKeycode(3, MacroPlay.HELD)).toBe(0x09020300)
+    expect(decodeMacroKeycode(0x09020300)).toEqual({ index: 3, play: 2 })
+  })
+
+  it("are told apart from everything else", () => {
+    expect(decodeMacroKeycode(hidKeycode(4))).toBeNull()
+    expect(decodeMacroKeycode(0x09030300)).toBeNull()
+    expect(decodeMacroKeycode(0x09003200)).toBeNull()
+  })
+})
+
+describe("macro buffers", () => {
+  it("put short delays into the flags and long ones behind them", () => {
+    expect([
+      ...encodeMacro({
+        repeat: 2,
+        events: [key(4, true, 20), key(4, false, 300)],
+      }),
+    ]).toEqual([2, 0, 4, 0x94, 4, 0, 0x2c, 1])
+  })
+
+  it("survive a round trip", () => {
+    expect(decodeMacro(ended(encodeMacro(EVERYTHING)))).toEqual(EVERYTHING)
+  })
+
+  it("are empty without events", () => {
+    expect(decodeMacro(new Uint8Array(64))).toBeNull()
+  })
+
+  it("are complete once the end mark was read", () => {
+    const bytes = encodeMacro(EVERYTHING)
+    expect(macroIsComplete(bytes)).toBe(false)
+    expect(macroIsComplete(ended(bytes))).toBe(true)
+  })
+
+  it("refuse events they can't hold", () => {
+    const bad = (event: MacroEvent) => () =>
+      encodeMacro({ repeat: 1, events: [event] })
+    expect(bad(key(3, true, 1))).toThrow(RangeError)
+    expect(bad(key(4, true, 0x10000))).toThrow(RangeError)
+    expect(bad({ type: "move", dx: 128, dy: 0, delay: 1 })).toThrow(RangeError)
+    expect(bad({ type: "button", button: 5, down: true, delay: 1 })).toThrow(
+      RangeError,
+    )
+  })
+
+  it("aren't shown if they do something this app doesn't know", () => {
+    expect(() =>
+      decodeMacro(ended(Uint8Array.from([1, 0, 0xfb, 0x85]))),
+    ).toThrow(UnknownMacroError)
+  })
+})
+
+/** Keeps macro pages as the keyboard does: a write replaces what it covers. */
+class MacroLink implements Link {
+  readonly wireless = false
+  memory = new Uint8Array(256).fill(0x55)
+  reads = 0
+  async control() {}
+  async write(msg: ArrayLike<number>) {
+    const m = Array.from(msg)
+    expect(m[0]).toBe(11)
+    this.memory.set(m.slice(8, 8 + m[3]).slice(0, 256 - m[2] * 56), m[2] * 56)
+  }
+  async query(msg: ArrayLike<number>) {
+    // the wait for the end of a write asks for the profile
+    if (msg[0] !== 139)
+      return Uint8Array.from([msg[0], ...new Array(63).fill(0)])
+    this.reads++
+    return this.memory.slice(msg[2] * 64, msg[2] * 64 + 64)
+  }
+}
+
+describe("macros on the keyboard", () => {
+  const setup = () => {
+    const link = new MacroLink()
+    return { link, device: new AjazzDevice(new SerialLink(link)) }
+  }
+
+  it("are read only up to their end", async () => {
+    const { link, device } = setup()
+    await device.setMacro(0, EVERYTHING)
+    expect(await device.macro(0)).toEqual(EVERYTHING)
+    expect(link.reads).toBe(1)
+  })
+
+  it("leave nothing of a longer one before", async () => {
+    const { device } = setup()
+    const long: Macro = {
+      repeat: 1,
+      events: Array.from({ length: 123 }, (_, i) => key(4, i % 2 === 0, 1)),
+    }
+    expect(encodeMacro(long).length).toBe(MACRO_MAX_BYTES)
+    await device.setMacro(0, long)
+    expect(await device.macro(0)).toEqual(long)
+    const short: Macro = { repeat: 1, events: [key(5, true, 1)] }
+    await device.setMacro(0, short)
+    expect(await device.macro(0)).toEqual(short)
+    await device.setMacro(0, null)
+    expect(await device.macro(0)).toBeNull()
+  })
+
+  it("aren't written if they don't fit", async () => {
+    const { device } = setup()
+    const events = Array.from({ length: 124 }, () => key(4, true, 1))
+    await expect(device.setMacro(0, { repeat: 1, events })).rejects.toThrow(
+      "too long",
+    )
+    await expect(device.setMacro(50, null)).rejects.toThrow(RangeError)
+  })
+
+  it("mark only the last page as the last", () => {
+    const flags = setMacroPages(7, new Uint8Array(100)).map((p) => [
+      p.msg[1],
+      p.msg[2],
+      p.msg[4],
+    ])
+    expect(flags).toEqual([
+      [7, 0, 0],
+      [7, 1, 1],
+    ])
+  })
+})

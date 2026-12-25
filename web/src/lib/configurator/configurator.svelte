@@ -35,6 +35,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import { setConfiguratorQueryContext } from "./queries"
   import { KeyboardSync } from "./queries/keyboard-sync"
   import { liveTravelQueryContext } from "./queries/live-travel-query.svelte"
+  import { macroQueryContext } from "./queries/macro-query.svelte"
   import { profileQueryContext } from "./queries/profile-query.svelte"
   import { settingsQueryContext } from "./queries/settings-query.svelte"
   import { pendingChangesContext } from "./queries/staged.svelte"
@@ -60,6 +61,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   const remapTab = import("./remap/remap-tab.svelte")
   const performanceTab = import("./performance/performance-tab.svelte")
   const advancedTab = import("./advanced/advanced-tab.svelte")
+  const macrosTab = import("./macros/macros-tab.svelte")
   const calibrationTab = import("./calibration/calibration-tab.svelte")
   const testerTab = import("./tester/tester-tab.svelte")
   const lightingTab = import("./lighting/lighting-tab.svelte")
@@ -85,6 +87,12 @@ this program. If not, see <https://www.gnu.org/licenses/>.
       globalState.tab === "calibration" ||
       globalState.tab === "tester" ||
       (globalState.tab === "performance" && performanceState.live)
+  })
+
+  // macros take a while to read: only once their tab is opened
+  const macroQuery = macroQueryContext.get()
+  $effect(() => {
+    if (globalState.tab === "macros") macroQuery.wanted = true
   })
 
   // key tester: counts what happens while its tab is open
@@ -223,6 +231,13 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     <Tabs.Content value="advanced">
       {#snippet child({ props })}
         <AdvancedTab {...props} />
+      {/snippet}
+    </Tabs.Content>
+  {/await}
+  {#await macrosTab then { default: MacrosTab }}
+    <Tabs.Content value="macros">
+      {#snippet child({ props })}
+        <MacrosTab {...props} />
       {/snippet}
     </Tabs.Content>
   {/await}

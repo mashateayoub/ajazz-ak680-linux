@@ -577,21 +577,23 @@ export const setKeyboardOptions = (o: KeyboardOptions) =>
 export const getMacroPage = (index: number, page: number) =>
   bit7([CMD.GET_MACRO, index, page])
 export const MACRO_READ_PAGES = 4
-/** [11, index, page, 56, isLast, 0, 0, chk] + 56 bytes; only non-empty pages are sent. */
+const MACRO_WRITE_PAGE = 56
+const MACRO_END = 4
+/**
+ * [11, index, page, 56, isLast, 0, 0, chk] + 56 bytes. The four zeros that
+ * end a macro are always sent, so nothing of a longer one before it is left.
+ */
 export const setMacroPages = (index: number, buffer: Uint8Array): Packet[] => {
-  const pages: number[] = []
-  for (let p = 0; p < 5; p++) {
-    if (buffer.subarray(p * 56, p * 56 + 56).some((b) => b !== 0)) pages.push(p)
-  }
-  const count = pages.length
-  return [...Array(count).keys()].map((p) => {
-    const data = Array.from(buffer.subarray(p * 56, p * 56 + 56))
-    while (data.length < 56) data.push(0)
+  const count = Math.ceil((buffer.length + MACRO_END) / MACRO_WRITE_PAGE)
+  return Array.from({ length: count }, (_, p) => {
+    const at = p * MACRO_WRITE_PAGE
+    const data = Array.from(buffer.subarray(at, at + MACRO_WRITE_PAGE))
+    while (data.length < MACRO_WRITE_PAGE) data.push(0)
     return bit7([
       CMD.SET_MACRO,
       index,
       p,
-      56,
+      MACRO_WRITE_PAGE,
       p === count - 1 ? 1 : 0,
       0,
       0,

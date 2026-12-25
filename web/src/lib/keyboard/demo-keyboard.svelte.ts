@@ -20,6 +20,7 @@ import {
 } from "$lib/ajazz/advanced"
 import type { KeyTravel } from "$lib/ajazz/device"
 import type { VendorEvent } from "$lib/ajazz/events"
+import { decodeMacro, encodeMacro, type Macro } from "$lib/ajazz/macros"
 import * as P from "$lib/ajazz/protocol"
 import { LAYER_FN, type Keyboard } from "."
 import { knownKeyboards, type KeyboardMetadata } from "./metadata"
@@ -259,6 +260,29 @@ export class DemoKeyboard implements Keyboard {
   }
   async calibrateRest() {}
   async calibrateTravel() {}
+
+  /** as the keyboard stores them */
+  #macros: Record<number, Uint8Array> = {
+    // "gg", the kind of thing macros are for
+    0: encodeMacro({
+      repeat: 1,
+      events: [true, false, true, false].map((down) => ({
+        type: "key",
+        usage: 10,
+        down,
+        delay: 20,
+      })),
+    }),
+  }
+  async getMacro(index: number) {
+    const buffer = this.#macros[index]
+    // with the end mark
+    return buffer ? decodeMacro(P.concat([buffer, new Uint8Array(4)])) : null
+  }
+  async setMacro(index: number, macro: Macro | null) {
+    if (macro) this.#macros[index] = encodeMacro(macro)
+    else delete this.#macros[index]
+  }
 
   async getLighting() {
     return {

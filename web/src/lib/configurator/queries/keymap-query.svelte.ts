@@ -14,6 +14,7 @@
  */
 
 import type { AdvancedKeys } from "$lib/ajazz/advanced"
+import { decodeMacroKeycode } from "$lib/ajazz/macros"
 import type { KeyboardOptions, Keycode } from "$lib/ajazz/protocol"
 import { keyboardContext, LAYER_BASE, type FnContext } from "$lib/keyboard"
 import { getKeycodeMetadata, isProtectedKeycode } from "$lib/keycodes"
@@ -22,6 +23,10 @@ import { toast } from "svelte-sonner"
 import { globalStateContext } from "../context.svelte"
 import { describeKeymap, keymapWrites } from "./changes"
 import { pendingChangesContext, rebase, Staged } from "./staged.svelte"
+
+/** A binding that is kept when it appeared behind an edit's back. */
+const isSpecial = (keycode: Keycode) =>
+  isProtectedKeycode(keycode) || decodeMacroKeycode(keycode) !== null
 
 export class KeymapQuery {
   /** [base layer, Fn layer], one keycode per matrix slot */
@@ -80,7 +85,7 @@ export class KeymapQuery {
             const merged = rebase(base[layer], row, next[layer])
             // a binding made in the official app meanwhile is kept
             return merged.map((keycode, key) =>
-              row[key] !== base[layer][key] && isProtectedKeycode(row[key])
+              row[key] !== base[layer][key] && isSpecial(row[key])
                 ? row[key]
                 : keycode,
             )
@@ -110,10 +115,7 @@ export class KeymapQuery {
             if (this.#profile !== profile)
               throw new Error("Profile changed during the update; stopped.")
             const current = now[c.layer][c.key]
-            if (
-              current !== base[c.layer][c.key] &&
-              isProtectedKeycode(current)
-            ) {
+            if (current !== base[c.layer][c.key] && isSpecial(current)) {
               kept++
               continue
             }
@@ -193,7 +195,7 @@ export class KeymapQuery {
     const existing = this.keymap.current?.[layer]?.[key]
     if (existing !== undefined && isProtectedKeycode(existing)) {
       toast.error(
-        "This key has a binding made in the official app (macro, lighting or connection key); change it there.",
+        "This key has a binding made in the official app (lighting or connection key); change it there.",
       )
       return false
     }

@@ -20,6 +20,7 @@ import {
   KeyboardIcon,
   LayersIcon,
   LightbulbIcon,
+  ListVideoIcon,
   PencilIcon,
   SettingsIcon,
 } from "@lucide/svelte"
@@ -46,6 +47,7 @@ export const sidebarTabGroups: SidebarTabGroup[] = [
       { label: "Remap", value: "remap", icon: PencilIcon },
       { label: "Performance", value: "performance", icon: GaugeIcon },
       { label: "Advanced Keys", value: "advanced", icon: LayersIcon },
+      { label: "Macros", value: "macros", icon: ListVideoIcon },
       { label: "Lighting", value: "lighting", icon: LightbulbIcon },
     ],
   },

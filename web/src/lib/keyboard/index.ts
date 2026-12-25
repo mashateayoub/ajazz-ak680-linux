@@ -16,6 +16,7 @@
 import type { AdvancedKey, AdvancedKeys } from "$lib/ajazz/advanced"
 import type { KeyTravel } from "$lib/ajazz/device"
 import type { VendorEvent } from "$lib/ajazz/events"
+import type { Macro } from "$lib/ajazz/macros"
 import type {
   Battery,
   FnOs,
@@ -128,6 +129,10 @@ export type KeyboardAction = {
   getSwitchTypes(): Promise<number[]>
   calibrateRest(on: boolean): Promise<void>
   calibrateTravel(on: boolean): Promise<void>
+
+  /** Macro slots are shared by all profiles; null = empty. */
+  getMacro(index: number): Promise<Macro | null>
+  setMacro(index: number, macro: Macro | null): Promise<void>
 
   getLighting(): Promise<Lighting>
   setLighting(lighting: Lighting, profile?: number): Promise<void>
