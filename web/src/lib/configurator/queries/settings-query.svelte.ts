@@ -143,6 +143,7 @@ export class SettingsQuery {
 
   /**
    * Show lighting changed with the keyboard's own Fn shortcuts, keeping
+<<<<<<< HEAD
    * unapplied edits. Runs in the background: false if it has to be tried
    * again later.
    */
@@ -159,10 +160,39 @@ export class SettingsQuery {
     const done = await this.stagedLighting.syncProfile(() =>
       this.#keyboard.getLighting(),
     )
+=======
+   * unapplied edits. Runs in the background: failures are left to the next
+   * call.
+   */
+  async syncLighting() {
+    if (!this.#keyboard.online) return
+    if (this.lighting.error !== undefined) {
+      // the first read failed: nothing is shown yet
+      if (!this.lighting.loading && !this.stagedLighting.base)
+        await this.stagedLighting.refresh().catch(() => {})
+      return
+    }
+    if (!this.lightingReady) return
+    const profile = this.#profile
+    const { dirty } = this.stagedLighting
+    await this.stagedLighting
+      .sync(async () => {
+        const fresh = await this.#keyboard.getLighting()
+        const known = this.stagedLighting.base ?? this.lighting.current
+        if (sameValue(fresh, known)) return undefined
+        // another profile's lighting (switched on the keyboard, not noticed
+        // yet) isn't a change to this one
+        return (await this.#keyboard.getProfile()) === profile
+          ? fresh
+          : undefined
+      })
+      .catch(() => {})
+>>>>>>> origin/main
     if (dirty && this.stagedLighting.base && !this.stagedLighting.dirty)
       toast.info(
         "The effect set on the keyboard can't use your unapplied lighting change.",
       )
+<<<<<<< HEAD
     return done
   }
 
@@ -183,6 +213,8 @@ export class SettingsQuery {
     // Remap shows the Fn layer of the current OS mode / Fn index
     if (fnOf() !== before) await this.#keymapQuery.staged.refresh()
     return done
+=======
+>>>>>>> origin/main
   }
 
   setLighting(lighting: Lighting) {

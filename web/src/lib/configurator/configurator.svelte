@@ -89,7 +89,11 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     if (globalState.tab !== "lighting") return
     const sync = () => {
       if (document.visibilityState === "visible")
+<<<<<<< HEAD
         void untrack(() => settingsQuery.syncLighting()).catch(() => {})
+=======
+        void untrack(() => settingsQuery.syncLighting())
+>>>>>>> origin/main
     }
     sync()
     const timer = setInterval(sync, LIGHTING_SYNC_INTERVAL)
@@ -100,6 +104,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     }
   })
 
+<<<<<<< HEAD
   const pending = pendingChangesContext.get()
   // everything else changed on the keyboard is reported by the keyboard
   const travelQuery = travelQueryContext.get()
@@ -120,6 +125,8 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     { busy: () => pending.busy, profile: () => globalState.profile },
   )
 
+=======
+>>>>>>> origin/main
   // closing or reloading the page would lose staged edits (here, not in
   // the header, so it also works while the window is too small)
   const onBeforeUnload = (ev: BeforeUnloadEvent) => {
