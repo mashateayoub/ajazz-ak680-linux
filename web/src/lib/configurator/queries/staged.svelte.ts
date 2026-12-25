@@ -227,6 +227,48 @@ export class Staged<T> {
     this.base = sameValue(fresh, merged) ? undefined : fresh
   }
 
+  /**
+   * Take over what was changed on the keyboard itself (`read` returns it, or
+   * undefined if it can't be used). Unlike `refresh` this never blocks an
+   * edit, so it can run in the background: edits, also those made while
+   * reading, stay on top of the values read.
+   */
+  sync(read: () => Promise<T | undefined>): Promise<void> {
+    return this.#serial(async () => {
+      if (!this.#syncable()) return
+      const generation = this.#generation
+      const profile = this.profiles?.app()
+      const fresh = await read()
+      if (
+        fresh === undefined ||
+        !this.#syncable() ||
+        // the values belong to a profile that is no longer shown
+        generation !== this.#generation ||
+        profile !== this.profiles?.app()
+      )
+        return
+      const { base } = this
+      const shown = this.resource.current as T
+      const next =
+        base === undefined
+          ? fresh
+          : (this.options.merge ?? rebase)(base, fresh, shown)
+      if (!sameValue(next, shown)) this.resource.mutate(next)
+      if (base !== undefined)
+        this.base = sameValue(fresh, next) ? undefined : fresh
+    })
+  }
+
+  /** Something is shown, and nothing else is reading or writing it. */
+  #syncable() {
+    return (
+      this.resource.current !== undefined &&
+      !this.resource.loading &&
+      !this.unverified &&
+      this.lockReason() === null
+    )
+  }
+
   /** Drop the pending edit without touching the resource (it is being reloaded). */
   forget() {
     this.base = undefined

@@ -17,7 +17,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import { beforeNavigate } from "$app/navigation"
   import { keyboardContext, type Keyboard } from "$lib/keyboard"
   import { Tabs } from "bits-ui"
-  import { onDestroy } from "svelte"
+  import { onDestroy, untrack } from "svelte"
   import { toast } from "svelte-sonner"
   import {
     CalibrationState,
@@ -33,6 +33,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import { setConfiguratorQueryContext } from "./queries"
   import { liveTravelQueryContext } from "./queries/live-travel-query.svelte"
   import { profileQueryContext } from "./queries/profile-query.svelte"
+  import { settingsQueryContext } from "./queries/settings-query.svelte"
   import { pendingChangesContext } from "./queries/staged.svelte"
 
   let {
@@ -76,6 +77,25 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     liveTravelQuery.enabled =
       globalState.tab === "calibration" ||
       (globalState.tab === "performance" && performanceState.live)
+  })
+
+  // the lighting can also be changed with Fn shortcuts on the keyboard: look
+  // when the tab is opened, when the window is focused again and now and then
+  const LIGHTING_SYNC_INTERVAL = 3000
+  const settingsQuery = settingsQueryContext.get()
+  $effect(() => {
+    if (globalState.tab !== "lighting") return
+    const sync = () => {
+      if (document.visibilityState === "visible")
+        void untrack(() => settingsQuery.syncLighting())
+    }
+    sync()
+    const timer = setInterval(sync, LIGHTING_SYNC_INTERVAL)
+    window.addEventListener("focus", sync)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener("focus", sync)
+    }
   })
 
   // closing or reloading the page would lose staged edits (here, not in

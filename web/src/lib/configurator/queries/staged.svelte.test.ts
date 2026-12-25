@@ -362,6 +362,71 @@ describe("Staged refresh", () => {
   })
 })
 
+describe("Staged sync", () => {
+  type V = { a: number; b: number }
+  function setupSync() {
+    const keyboard = { value: { a: 1, b: 1 } as V }
+    const resource = fakeResource(keyboard)
+    const pending = new PendingChanges()
+    const staged = pending.register(
+      new Staged(resource, {
+        label: "Lighting",
+        perProfile: true,
+        describe: (x, y) =>
+          JSON.stringify(x) === JSON.stringify(y) ? [] : ["changed"],
+        write: async (_, next) => void (keyboard.value = next),
+      }),
+    )
+    const read = async () => keyboard.value
+    return { keyboard, resource, pending, staged, read }
+  }
+
+  it("shows what changed on the keyboard", async () => {
+    const { keyboard, resource, staged, read } = setupSync()
+    keyboard.value = { a: 1, b: 7 }
+    await staged.sync(read)
+    expect(resource.current).toEqual({ a: 1, b: 7 })
+    expect(staged.dirty).toBe(false)
+  })
+
+  it("keeps edits on top, also one made while reading", async () => {
+    const { keyboard, resource, staged, read } = setupSync()
+    keyboard.value = { a: 1, b: 7 }
+    const syncing = staged.sync(read)
+    expect(staged.stage((v) => ({ ...v, a: 5 }))).toBe(true)
+    await syncing
+    expect(resource.current).toEqual({ a: 5, b: 7 })
+    expect(staged.base).toEqual({ a: 1, b: 7 })
+    expect(staged.dirty).toBe(true)
+  })
+
+  it("drops an edit the keyboard was set to meanwhile", async () => {
+    const { keyboard, staged, read } = setupSync()
+    staged.stage((v) => ({ ...v, a: 5 }))
+    keyboard.value = { a: 5, b: 1 }
+    await staged.sync(read)
+    expect(staged.dirty).toBe(false)
+    expect(staged.base).toBeUndefined()
+  })
+
+  it("does nothing when nothing usable was read or it is held", async () => {
+    const { keyboard, resource, pending, staged, read } = setupSync()
+    await staged.sync(async () => undefined)
+    keyboard.value = { a: 9, b: 9 }
+    await pending.hold(() => staged.sync(read))
+    expect(resource.current).toEqual({ a: 1, b: 1 })
+  })
+
+  it("ignores values read before a profile switch", async () => {
+    const { keyboard, resource, pending, staged, read } = setupSync()
+    keyboard.value = { a: 2, b: 2 }
+    const syncing = staged.sync(read)
+    pending.forgetProfile()
+    await syncing
+    expect(resource.current).toEqual({ a: 1, b: 1 })
+  })
+})
+
 describe("rebase", () => {
   it("puts the edits on top of the values read back", () => {
     expect(rebase([1, 1, 1], [5, 2, 1], [1, 6, 1])).toEqual([5, 6, 1])

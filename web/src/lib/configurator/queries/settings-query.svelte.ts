@@ -138,6 +138,35 @@ export class SettingsQuery {
     return this.lightingProfile === this.#profile && !this.lighting.loading
   }
 
+  /**
+   * Show lighting changed with the keyboard's own Fn shortcuts, keeping
+   * unapplied edits. Runs in the background: failures are left to the next
+   * call.
+   */
+  async syncLighting() {
+    if (!this.#keyboard.online) return
+    if (this.lighting.error !== undefined) {
+      // the first read failed: nothing is shown yet
+      if (!this.lighting.loading && !this.stagedLighting.base)
+        await this.stagedLighting.refresh().catch(() => {})
+      return
+    }
+    if (!this.lightingReady) return
+    const profile = this.#profile
+    await this.stagedLighting
+      .sync(async () => {
+        const fresh = await this.#keyboard.getLighting()
+        const known = this.stagedLighting.base ?? this.lighting.current
+        if (sameValue(fresh, known)) return undefined
+        // another profile's lighting (switched on the keyboard, not noticed
+        // yet) isn't a change to this one
+        return (await this.#keyboard.getProfile()) === profile
+          ? fresh
+          : undefined
+      })
+      .catch(() => {})
+  }
+
   setLighting(lighting: Lighting) {
     // an edit built from another profile's values would replace this
     // profile's effect/colour too
