@@ -35,7 +35,7 @@ export class DemoKeyboard implements Keyboard {
   readonly wireless = true
   online = $state(true)
   readonly pushesEvents = true
-  #listeners = new Set<(e: VendorEvent) => void>()
+  #listeners: ((e: VendorEvent) => void)[] = []
   #reports: ReturnType<typeof setInterval> | undefined
   readonly firmwareVersion = 0
   readonly metadata: KeyboardMetadata
@@ -89,8 +89,10 @@ export class DemoKeyboard implements Keyboard {
   }
 
   onEvent(listener: (e: VendorEvent) => void) {
-    this.#listeners.add(listener)
-    return () => void this.#listeners.delete(listener)
+    this.#listeners = [...this.#listeners, listener]
+    return () => {
+      this.#listeners = this.#listeners.filter((f) => f !== listener)
+    }
   }
   async setTravelReports(on: boolean) {
     clearInterval(this.#reports)

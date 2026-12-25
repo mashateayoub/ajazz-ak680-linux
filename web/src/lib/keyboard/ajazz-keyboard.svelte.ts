@@ -92,7 +92,7 @@ export class AjazzKeyboard implements Keyboard {
     return this.events !== null
   }
 
-  #listeners = new Set<(e: VendorEvent) => void>()
+  #listeners: ((e: VendorEvent) => void)[] = []
   /** Travel reports were asked for. */
   #reports = false
 
@@ -116,8 +116,10 @@ export class AjazzKeyboard implements Keyboard {
   }
 
   onEvent(listener: (e: VendorEvent) => void) {
-    this.#listeners.add(listener)
-    return () => void this.#listeners.delete(listener)
+    this.#listeners = [...this.#listeners, listener]
+    return () => {
+      this.#listeners = this.#listeners.filter((f) => f !== listener)
+    }
   }
 
   async setTravelReports(on: boolean) {
