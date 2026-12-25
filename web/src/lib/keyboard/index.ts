@@ -23,7 +23,6 @@ import type {
   KeyboardOptions,
   Keycode,
   Lighting,
-  MagnetismMode,
   Picture,
   SleepTimes,
 } from "$lib/ajazz/protocol"
