@@ -349,7 +349,7 @@ with the Rapid Trigger distances drawn to scale.
                   cy={y(s.d)}
                   fill={ev.pressed ? "var(--signal)" : "var(--release)"}
                   r="3.5"
-                  stroke="var(--card)"
+                  stroke="var(--ambient-base)"
                   stroke-width="1.5"
                 />
               {/each}
