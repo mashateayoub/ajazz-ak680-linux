@@ -21,7 +21,6 @@ import type {
   KeyboardOptions,
   Keycode,
   Lighting,
-  MagnetismMode,
   SleepTimes,
 } from "$lib/ajazz/protocol"
 import { Context } from "runed"
@@ -86,7 +85,7 @@ export type KeyboardAction = {
   /** Per-key travel settings of the active profile (0.01 mm units). */
   getTravel(): Promise<KeyTravel[]>
   /*
-   * Travel, preset and lighting writes go to the keyboard's active profile.
+   * Travel and lighting writes go to the keyboard's active profile.
    * `profile` (the one shown in the app) is checked first, in the same
    * transaction; the write fails without changing anything if it differs.
    */
@@ -103,8 +102,6 @@ export type KeyboardAction = {
   }): Promise<void>
   /** Replace all per-key travel settings (profile import). */
   restoreTravel(travel: KeyTravel[], profile?: number): Promise<void>
-  getMagnetismMode(): Promise<MagnetismMode>
-  setMagnetismMode(mode: MagnetismMode, profile?: number): Promise<void>
   /** Live key travel (0.01 mm) per matrix slot. */
   liveTravel(): Promise<number[]>
   /**

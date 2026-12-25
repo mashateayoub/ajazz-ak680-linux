@@ -87,7 +87,7 @@ window. Try it without a keyboard at `/demo`.
 |---|---|
 | Profiles | switch the active profile (4); export / import a profile as JSON |
 | Remap | base layer per profile, Fn layer; keyboard, media, mouse keys |
-| Performance | per-key actuation, release point, Rapid Trigger with separate press/release sensitivity, bottom dead zone; comfort/sensitive/gaming/custom preset |
+| Performance | per-key actuation, release point, Rapid Trigger with separate press/release sensitivity, bottom dead zone |
 | Calibration | live key travel; rest-position and full-travel calibration |
 | Lighting | 19 effects plus off, brightness, speed, direction, colour or rainbow |
 | Settings | Windows/macOS mode, anti-mistouch, RT stability, sleep timers, battery, factory reset |

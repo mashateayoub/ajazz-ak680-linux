@@ -276,14 +276,6 @@ export class AjazzKeyboard implements Keyboard {
     return this.device.restoreTravel(travel, profile)
   }
 
-  getMagnetismMode() {
-    return this.device.magnetismMode()
-  }
-
-  setMagnetismMode(mode: P.MagnetismMode, profile?: number) {
-    return this.device.setMagnetismMode(mode, profile)
-  }
-
   liveTravel() {
     return this.device.liveTravel()
   }
