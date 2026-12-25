@@ -6,6 +6,7 @@ import {
   NotOnlineError,
   SerialLink,
   WiredLink,
+  WRITE_GAP,
   type FeaturePort,
 } from "./link"
 
@@ -173,6 +174,24 @@ describe("WiredLink", () => {
     const r = await new WiredLink(port, noSleep).query([0x84])
     expect(sent[0][7]).toBe(~0x84 & 0xff)
     expect(r[1]).toBe(2)
+  })
+})
+
+describe("writes", () => {
+  it("leave the keyboard time to store them, on a cable and a dongle", async () => {
+    for (const make of [
+      (port: FeaturePort, wait: (ms: number) => Promise<void>) =>
+        new WiredLink(port, wait),
+      (port: FeaturePort, wait: (ms: number) => Promise<void>) =>
+        new DongleLink(port, wait),
+    ]) {
+      const waits: number[] = []
+      const link = make(new FakeDongle(), async (ms) => void waits.push(ms))
+      await link.write([0x0a, 0])
+      expect(waits.at(-1)).toBe(WRITE_GAP)
+      await link.query([0x84])
+      expect(waits.at(-1)).toBeLessThan(WRITE_GAP)
+    }
   })
 })
 
