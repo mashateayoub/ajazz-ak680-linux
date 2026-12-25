@@ -102,6 +102,18 @@ describe("reads after a write", () => {
     expect(link.asked).toHaveLength(8) // nothing written: no extra read
   })
 
+  it("wait even if a profile read was under way during the write", async () => {
+    const link = new BusyLink()
+    const device = new AjazzDevice(new SerialLink(link))
+    // its answer comes before the write, so it says nothing about it
+    const poll = device.profile()
+    const write = device.setProfile(1)
+    const read = device.array(7)
+    await Promise.all([poll, write])
+    expect((await read).every((v) => v === 7)).toBe(true)
+    expect(link.asked).toEqual([132, 132, 132, 132, 132, 229, 229])
+  })
+
   it("wait for reads that echo their header too", async () => {
     const link = new BusyLink()
     const device = new AjazzDevice(new SerialLink(link))
