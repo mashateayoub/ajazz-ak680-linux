@@ -107,6 +107,8 @@ export const usesSubLayers = (mode: number) =>
 export type AdvancedKeyReader = {
   keycode: (subLayer: number) => Promise<Keycode>
   param: (sub: number) => Promise<Uint8Array>
+  /** start depth of a DKS key, 0.01 mm */
+  start: () => Promise<number>
 }
 
 export async function decodeAdvancedKey(
@@ -134,7 +136,7 @@ export async function decodeAdvancedKey(
         repeat: base === KeyMode.TGL_DOTS,
       }
     case KeyMode.DKS: {
-      const start = await read.param(Sub.DKS_START)
+      const start = await read.start()
       const flags = await read.param(Sub.DKS_FLAGS)
       const bindings: DksBinding[] = []
       for (let i = 0; i < DKS_BINDINGS; i++)
@@ -142,7 +144,7 @@ export async function decodeAdvancedKey(
           keycode: await read.keycode(i),
           stages: unpackStages(flags[i]),
         })
-      return { type: "dks", start: start[0] | (start[1] << 8), bindings }
+      return { type: "dks", start, bindings }
     }
     default:
       return { type: "other", mode: base }
@@ -156,6 +158,8 @@ export type EncodedAdvancedKey = {
   keycodes?: Keycode[]
   /** [sub, data] per-key parameters */
   params: [sub: number, data: number[]][]
+  /** start depth of a DKS key, 0.01 mm */
+  start?: number
 }
 
 /**
@@ -201,9 +205,9 @@ export function encodeAdvancedKey(
       if (bindings.length > DKS_BINDINGS) throw new RangeError("DKS bindings")
       return {
         mode: KeyMode.DKS,
+        start,
         keycodes: layers(...bindings.map((b) => b.keycode)),
         params: [
-          [Sub.DKS_START, [start & 0xff, start >> 8]],
           [
             Sub.DKS_FLAGS,
             Array.from({ length: DKS_BINDINGS }, (_, i) =>

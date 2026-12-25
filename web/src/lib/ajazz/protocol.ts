@@ -57,7 +57,7 @@ export const Sub = {
   RELEASE: 1, // 抬起行程, u16 per key, 0.01 mm
   RT_PRESS: 2, // RT触发行程, u16 per key, 0.01 mm
   RT_RELEASE: 3, // RT抬起行程, u16 per key, 0.01 mm
-  DKS_START: 4, // 动态键程的起始行程, u16, one key per command
+  DKS_START: 4, // 动态键程的起始行程, u16 per key
   MT_TIME: 5, // MT的长按时间, u8, one key per command
   DEAD_ZONE: 6, // 死区 (bottom), u16 per key, 0.01 mm
   KEY_MODE: 7, // 按键模式, u8 per key
@@ -80,6 +80,7 @@ const U16_SUBS = new Set<number>([
   Sub.RELEASE,
   Sub.RT_PRESS,
   Sub.RT_RELEASE,
+  Sub.DKS_START,
   Sub.DEAD_ZONE,
   Sub.LIVE_TRAVEL,
   Sub.LIVE_VALUE,
@@ -332,7 +333,7 @@ export const pagesFor = (sub: number, indices: number[]) => {
   )
 }
 
-/** Per-key form (subs 4, 5, 8, 9): [cmd, sub, 0, index, isLast, 0, 0, chk, data...]. */
+/** Per-key form (subs 5, 8, 9): [cmd, sub, 0, index, isLast, 0, 0, chk, data...]. */
 export const getKeyParam = (sub: number, index: number) =>
   bit7([CMD.GET_MAGNETISM_BY_ARR, sub, 0, index])
 export const setKeyParam = (
