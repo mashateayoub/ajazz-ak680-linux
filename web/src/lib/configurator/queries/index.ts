@@ -21,6 +21,7 @@ import {
   LiveTravelQuery,
   liveTravelQueryContext,
 } from "./live-travel-query.svelte"
+import { MacroQuery, macroQueryContext } from "./macro-query.svelte"
 import { ProfileQuery, profileQueryContext } from "./profile-query.svelte"
 import { SettingsQuery, settingsQueryContext } from "./settings-query.svelte"
 import { PendingChanges, pendingChangesContext } from "./staged.svelte"
@@ -36,6 +37,8 @@ export function setConfiguratorQueryContext() {
       keyboard: () => keyboard.getProfile(),
     }),
   )
+  // before the keymap: a key is only bound once its macro is there
+  macroQueryContext.set(new MacroQuery())
   keymapQueryContext.set(new KeymapQuery())
   travelQueryContext.set(new TravelQuery())
   // after the keymap and the travel settings, which it changes parts of

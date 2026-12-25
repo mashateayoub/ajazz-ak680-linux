@@ -17,6 +17,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import { DownloadIcon, UploadIcon } from "@lucide/svelte"
   import { usesSubLayers } from "$lib/ajazz/advanced"
   import type { KeyTravel } from "$lib/ajazz/device"
+  import { decodeMacroKeycode } from "$lib/ajazz/macros"
   import { MATRIX_SIZE, RAPID_TRIGGER } from "$lib/ajazz/protocol"
   import FixedScrollArea from "$lib/components/fixed-scroll-area.svelte"
   import { Button } from "$lib/components/ui/button"
@@ -200,7 +201,10 @@ this program. If not, see <https://www.gnu.org/licenses/>.
               usesSubLayers(currentTravel[key].mode) ||
               usesSubLayers(data.travel[key].mode) ||
               isProtectedKeycode(current[LAYER_BASE][key]) ||
-              isProtectedKeycode(keycode)
+              isProtectedKeycode(keycode) ||
+              // the file has the key, but not the macro it plays
+              decodeMacroKeycode(keycode) ||
+              decodeMacroKeycode(current[LAYER_BASE][key])
             ) {
               kept++
               continue

@@ -557,32 +557,35 @@ export const setKeyboardOptions = (o: KeyboardOptions) =>
 
 // ---- macros -----------------------------------------------------------------------
 
-export const getMacroPage = (index: number, page: number) =>
-  bit7([CMD.GET_MACRO, index, page])
+export const getMacroPage = (slot: number, page: number) =>
+  bit7([CMD.GET_MACRO, slot, page])
 export const MACRO_READ_PAGES = 4
-/** [11, index, page, 56, isLast, 0, 0, chk] + 56 bytes; only non-empty pages are sent. */
-export const setMacroPages = (index: number, buffer: Uint8Array): Packet[] => {
-  const pages: number[] = []
-  for (let p = 0; p < 5; p++) {
-    if (buffer.subarray(p * 56, p * 56 + 56).some((b) => b !== 0)) pages.push(p)
-  }
-  const count = pages.length
-  return [...Array(count).keys()].map((p) => {
-    const data = Array.from(buffer.subarray(p * 56, p * 56 + 56))
-    while (data.length < 56) data.push(0)
+const MACRO_WRITE_PAGE = 56
+/** Enough for the 256 bytes of a slot; the keyboard ignores the rest. */
+const MACRO_WRITE_PAGES = 5
+/**
+ * [11, 2 * slot, page, 56, isLast, 0, 0, chk] + 56 bytes. Reads count in slots
+ * of 256 bytes, but writes in steps of 128, and odd steps do nothing. All
+ * pages are sent: the keyboard collects them in a buffer that still holds the
+ * macro written last.
+ */
+export const setMacroPages = (slot: number, buffer: Uint8Array): Packet[] =>
+  Array.from({ length: MACRO_WRITE_PAGES }, (_, p) => {
+    const at = p * MACRO_WRITE_PAGE
+    const data = Array.from(buffer.subarray(at, at + MACRO_WRITE_PAGE))
+    while (data.length < MACRO_WRITE_PAGE) data.push(0)
     return bit7([
       CMD.SET_MACRO,
-      index,
+      2 * slot,
       p,
-      56,
-      p === count - 1 ? 1 : 0,
+      MACRO_WRITE_PAGE,
+      p === MACRO_WRITE_PAGES - 1 ? 1 : 0,
       0,
       0,
       0,
       ...data,
     ])
   })
-}
 
 // ---- helpers ----------------------------------------------------------------------
 

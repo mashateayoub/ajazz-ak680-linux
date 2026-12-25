@@ -27,6 +27,14 @@ import {
   type Link,
   type SerialLink,
 } from "./link"
+import {
+  decodeMacro,
+  encodeMacro,
+  MACRO_MAX_BYTES,
+  MACRO_SLOTS,
+  macroIsComplete,
+  type Macro,
+} from "./macros"
 import * as P from "./protocol"
 
 /** Per-key magnetic switch settings, travel values in 0.01 mm. */
@@ -107,7 +115,10 @@ export class AjazzDevice {
     return r
   }
 
-  private write(p: P.Packet, link: Link) {
+  private async write(p: P.Packet, link: Link) {
+    // The keyboard is busy for up to 200 ms after some writes (travel arrays,
+    // key parameters) and drops what comes meanwhile, though it confirms it.
+    if (this.#writing) await this.query(P.getProfile(), link)
     this.#writing = true
     return link.write(p.msg, p.checksum, p.delay)
   }
@@ -505,12 +516,27 @@ export class AjazzDevice {
     await this.w(P.setKeyboardOptions(o))
   }
 
-  async macroBuffer(index: number) {
+  // ---- macros -------------------------------------------------------------------
+
+  /** Macro in slot `index`, null if it is empty. */
+  async macro(index: number): Promise<Macro | null> {
     return this.link.batch(async (l) => {
-      const pages: Uint8Array[] = []
-      for (let p = 0; p < P.MACRO_READ_PAGES; p++)
-        pages.push(await this.q(P.getMacroPage(index, p), l))
-      return P.concat(pages)
+      let buffer: Uint8Array = new Uint8Array()
+      for (let p = 0; p < P.MACRO_READ_PAGES; p++) {
+        buffer = P.concat([buffer, await this.q(P.getMacroPage(index, p), l)])
+        if (macroIsComplete(buffer)) break
+      }
+      return decodeMacro(buffer)
+    })
+  }
+
+  async setMacro(index: number, macro: Macro | null) {
+    if (!(index >= 0 && index < MACRO_SLOTS)) throw new RangeError("macro slot")
+    const buffer = macro ? encodeMacro(macro) : new Uint8Array(2)
+    if (buffer.length > MACRO_MAX_BYTES)
+      throw new RangeError("the macro is too long")
+    await this.link.batch(async (l) => {
+      for (const p of P.setMacroPages(index, buffer)) await this.w(p, l)
     })
   }
 }

@@ -13,6 +13,7 @@
  * this program. If not, see <https://www.gnu.org/licenses/>.
  */
 import type { AdvancedKey, AdvancedKeys } from "$lib/ajazz/advanced"
+import { decodeMacroKeycode } from "$lib/ajazz/macros"
 import { KC_FN, type Keycode } from "$lib/ajazz/protocol"
 import { keyboardContext, LAYER_BASE } from "$lib/keyboard"
 import { getKeycodeMetadata, isProtectedKeycode } from "$lib/keycodes"
@@ -101,8 +102,10 @@ export class AdvancedQuery {
     const a = current[key]
     if (a !== null && a.type !== "snap") return null
     if (now === KC_FN) return "The Fn key can't be an advanced key."
+    if (decodeMacroKeycode(now))
+      return `${this.name(key)} plays a macro; remove that in Macros first.`
     if (isProtectedKeycode(now))
-      return `${this.name(key)} has a binding made in the official app (macro, lighting or connection key); change it there.`
+      return `${this.name(key)} has a binding made in the official app (lighting or connection key); change it there.`
     return null
   }
 

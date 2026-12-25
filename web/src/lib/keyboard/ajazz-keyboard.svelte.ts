@@ -22,6 +22,7 @@ import {
   type VendorEvent,
 } from "$lib/ajazz/events"
 import { DongleLink, SerialLink, WebHidPort, WiredLink } from "$lib/ajazz/link"
+import type { Macro } from "$lib/ajazz/macros"
 import * as P from "$lib/ajazz/protocol"
 import { LAYER_FN, type FnContext, type Keyboard } from "."
 import {
@@ -309,6 +310,14 @@ export class AjazzKeyboard implements Keyboard {
 
   calibrateTravel(on: boolean) {
     return this.device.calibrateTravel(on)
+  }
+
+  getMacro(index: number) {
+    return this.device.macro(index)
+  }
+
+  setMacro(index: number, macro: Macro | null) {
+    return this.device.setMacro(index, macro)
   }
 
   getLighting() {

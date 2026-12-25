@@ -93,11 +93,21 @@ export const advancedStateContext = new Context<ConfiguratorAdvancedState>(
   "ajazz-advanced-state",
 )
 
+export class ConfiguratorMacroState {
+  /** slot being edited */
+  slot: number | null = $state(null)
+}
+
+export const macroStateContext = new Context<ConfiguratorMacroState>(
+  "ajazz-macro-state",
+)
+
 export type ConfiguratorTabs =
   | "profiles"
   | "remap"
   | "performance"
   | "advanced"
+  | "macros"
   | "calibration"
   | "tester"
   | "lighting"
@@ -263,6 +273,7 @@ export function setConfiguratorStateContext() {
   remapStateContext.set(new ConfiguratorRemapState())
   performanceStateContext.set(new ConfiguratorPerformanceState())
   advancedStateContext.set(new ConfiguratorAdvancedState())
+  macroStateContext.set(new ConfiguratorMacroState())
   // Global state depends on all other states.
   globalStateContext.set(new ConfiguratorGlobalState())
   setConfiguratorPersistedState()

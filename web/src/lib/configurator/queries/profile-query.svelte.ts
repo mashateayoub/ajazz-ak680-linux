@@ -20,6 +20,7 @@ import { toast } from "svelte-sonner"
 import { globalStateContext } from "../context.svelte"
 import { advancedQueryContext } from "./advanced-query.svelte"
 import { keymapQueryContext } from "./keymap-query.svelte"
+import { macroQueryContext } from "./macro-query.svelte"
 import { settingsQueryContext } from "./settings-query.svelte"
 import { pendingChangesContext } from "./staged.svelte"
 import { travelQueryContext } from "./travel-query.svelte"
@@ -36,6 +37,7 @@ export class ProfileQuery {
   #keymapQuery = keymapQueryContext.get()
   #travelQuery = travelQueryContext.get()
   #advancedQuery = advancedQueryContext.get()
+  #macroQuery = macroQueryContext.get()
   #settingsQuery = settingsQueryContext.get()
   #pending = pendingChangesContext.get()
 
@@ -167,6 +169,7 @@ export class ProfileQuery {
       this.#keymapQuery.keymap,
       this.#travelQuery.travel,
       this.#advancedQuery.keys,
+      ...(this.#macroQuery.wanted ? [this.#macroQuery.macros] : []),
       this.#settingsQuery.lighting,
       this.#settingsQuery.sleep,
       this.#settingsQuery.options,

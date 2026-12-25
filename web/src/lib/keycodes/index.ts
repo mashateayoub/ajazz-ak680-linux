@@ -14,6 +14,7 @@
  */
 
 import { isSupportedKeycode, Keycode } from "$lib/ajazz/keycodes"
+import { decodeMacroKeycode, MacroPlay } from "$lib/ajazz/macros"
 import { unpackKeycode } from "$lib/ajazz/protocol"
 import type { Component } from "svelte"
 import { basicKeycodeMetadata, basicKeycodes } from "./basic"
@@ -58,6 +59,12 @@ const keycodeMetadataMap = new Map(
 
 const hex = (k: number) => `0x${(k >>> 0).toString(16).padStart(8, "0")}`
 
+export const MACRO_PLAY_NAMES: Record<MacroPlay, string> = {
+  [MacroPlay.TIMES]: "played a set number of times",
+  [MacroPlay.TOGGLE]: "on until pressed again",
+  [MacroPlay.HELD]: "while the key is held",
+}
+
 /**
  * Keycodes the vendor firmware/driver uses that this app doesn't edit yet;
  * shown with a readable name so existing bindings are recognisable.
@@ -81,11 +88,14 @@ function describeVendorKeycode(keycode: number): KeycodeMetadata | null {
       return null
     case 8:
       return make(`Profile\n${b2 + 1}`, "Switch profile (vendor keycode)")
-    case 9:
+    case 9: {
+      const macro = decodeMacroKeycode(keycode)
+      if (!macro) return make("Macro\n?", `Unknown macro key ${hex(keycode)}`)
       return make(
-        `Macro\n${b2 + 1}`,
-        `Macro ${b2 + 1} (edit with the official app for now)`,
+        `Macro\n${macro.index + 1}`,
+        `Macro ${macro.index + 1}, ${MACRO_PLAY_NAMES[macro.play]}`,
       )
+    }
     case 10:
       return make(`Special\n${b1}`, `Vendor function ${hex(keycode)}`)
     case 13:
@@ -124,12 +134,11 @@ export function getCategorizedKeycodes(): [KeycodeCategory, number[]][] {
 }
 
 /**
- * Bindings this app can show but not edit (macros, lighting/connection keys,
- * modifier combos made in the official app, unknown codes). Writes must not
+ * Bindings this app can show but not edit (lighting/connection keys, modifier combos made in the official app, unknown codes). Writes must not
  * replace them: change them with the official app.
  */
 export function isProtectedKeycode(keycode: number) {
-  if (keycode === Keycode.KC_NO) return false
+  if (keycode === Keycode.KC_NO || decodeMacroKeycode(keycode)) return false
   const { category } = getKeycodeMetadata(keycode)
   return category === "Keyboard" || category === "Unknown"
 }

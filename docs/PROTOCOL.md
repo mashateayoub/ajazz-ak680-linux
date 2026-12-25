@@ -297,6 +297,44 @@ Trigger) is independent of the mode and is kept.
 Per-key parameter reads (`[229, sub, 0, index]`) reply with the raw data from
 byte 0, without a header.
 
+### Macros
+
+8 KB in 32 slots of 256 bytes, shared by all profiles (the vendor UI offers 50
+macros, but the memory behind the 32nd holds the custom pictures: `[139, 32, …]`
+reads those).  A key plays slot `n` with the keycode
+`[9, play, 2 * n, 0]`; `play` is 0 = as often as the macro says, 1 = until the
+key is pressed again, 2 = while it is held.
+
+A macro is read in pages of 64 raw bytes (no header, four pages; page 4 is the
+start of the next slot) and written in pages of 56.  Reads count differently
+from writes and keycodes: `[139, n]` reads at `n * 256`, `[9, play, n, 0]` plays
+what is at `n * 128`, and `[11, n]` stores 256 bytes at `n * 128`, but only if
+`n` is even.  So slot `n` is read as `n`, but written and played as `2 * n`.  The
+keyboard collects the pages in a buffer and stores it with the last one; send
+all five, or what is left of the macro written before is stored too.  Never
+write `n >= 64`, that is picture memory.  (Checked on the keyboard, firmware
+0x0315.)
+
+The address a key plays was found with a different one-letter macro every 64
+bytes: `[9, 0, 2, 0]` typed the one at 256.  `play` 0 with its repeat count and
+`play` 2 worked, 1 was not tried.  The vendor UI writes and plays its macros 0,
+1, 2, … as 0, 1, 2, …, so with this firmware every second one should be lost.
+
+The buffer starts with the repeat count (u16 LE), followed by the events and
+four zero bytes:
+
+| event | bytes |
+|---|---|
+| key | `[HID usage 4..239, flags]`; the modifiers are 224..231 |
+| mouse button | `[240 + n, flags]`, n = left, right, middle, 4, 5 |
+| mouse move | `[249, flags, dx, dy]`, signed |
+| pause | `[0, 0, u16 LE ms]` |
+
+Bit 7 of the flags means "pressed"; the low 7 bits are the pause after the
+event in ms.  If they are 0, the pause follows as u16 LE.  The vendor UI stops
+at 248 bytes.  A slot that was never written reads as `FF` only.  The event
+format is from the vendor code; not all of it was tried on the keyboard.
+
 Verified read-only on the AK680 MAX over the dongle (2026-12-08): device id
 2343, firmware 0x0315, profile, battery (dongle `[F7]`, 51 % on 2026-12-09), options, lighting (custom picture 1:
 `87 0d 04 04 00 00 c8 c8`), sleep times, single-key keymap
