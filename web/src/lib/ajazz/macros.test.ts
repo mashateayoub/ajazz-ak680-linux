@@ -81,6 +81,9 @@ describe("macro buffers", () => {
 
   it("are empty without events", () => {
     expect(decodeMacro(new Uint8Array(64))).toBeNull()
+    // never written
+    expect(decodeMacro(new Uint8Array(64).fill(0xff))).toBeNull()
+    expect(macroIsComplete(new Uint8Array(64).fill(0xff))).toBe(true)
   })
 
   it("are complete once the end mark was read", () => {

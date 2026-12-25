@@ -130,6 +130,9 @@ function parse(buffer: Uint8Array) {
     const [code, flags, a, b] = buffer.subarray(at, at + 4)
     if (code === 0 && flags === 0 && a === 0 && b === 0)
       return { events, complete: true }
+    // a slot that was never written is erased flash
+    if (at === 2 && buffer.every((v) => v === 0xff))
+      return { events, complete: true }
     at += code === MOVE ? 4 : 2
     const delay = flags & 0x7f || u16()
     if (code === MOVE)

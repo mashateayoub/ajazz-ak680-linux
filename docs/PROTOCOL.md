@@ -307,7 +307,8 @@ followed by the events and four zero bytes:
 
 Bit 7 of the flags means "pressed"; the low 7 bits are the pause after the
 event in ms.  If they are 0, the pause follows as u16 LE.  The vendor UI stops
-at 248 bytes.  From the vendor code; not all of it was tried on the keyboard.
+at 248 bytes.  A slot that was never written reads as `FF` only.  From the
+vendor code; not all of it was tried on the keyboard.
 
 Verified read-only on the AK680 MAX over the dongle (2026-12-08): device id
 2343, firmware 0x0315, profile, battery (dongle `[F7]`, 51 % on 2026-12-09), options, lighting (custom picture 1:
