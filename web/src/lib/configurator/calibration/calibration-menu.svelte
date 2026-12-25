@@ -21,7 +21,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import { displayLayoutContext } from "../context.svelte"
   import { liveTravelQueryContext } from "../queries/live-travel-query.svelte"
   import { travelQueryContext } from "../queries/travel-query.svelte"
-  import { calibrationStateContext } from "./state.svelte"
+  import { calibrationStateContext, FULL_TRAVEL_SHARE } from "./state.svelte"
 
   const keyboard = keyboardContext.get()
   const calibration = calibrationStateContext.get()
@@ -32,8 +32,9 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   )
   const full = Math.round(keyboard.metadata.travel.max * 100)
   const done = $derived(
-    allKeys.filter((k) => (calibration.deepest.get(k) ?? 0) >= full * 0.85)
-      .length,
+    allKeys.filter(
+      (k) => (calibration.deepest.get(k) ?? 0) >= full * FULL_TRAVEL_SHARE,
+    ).length,
   )
 
   async function calibrateRest() {

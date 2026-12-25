@@ -39,6 +39,8 @@ type Source = Pick<
   "liveTravel" | "onEvent" | "setTravelReports" | "pushesEvents"
 >
 
+export type SampleListener = (key: number, travel: number, time: number) => void
+
 /**
  * Live depth of every key. The keyboard is asked to push each change; until
  * the first report arrives (old permission without the event interface,
@@ -54,6 +56,7 @@ export class LiveTravelQuery {
   #keyboard: Source
   #enabled = false
   #run = 0
+  #samples: SampleListener[] = []
   #frame: number[] = []
   #dirty = false
   /** When each key last reported. */
@@ -76,6 +79,21 @@ export class LiveTravelQuery {
     this.#enabled = on
     if (on) this.#start()
     else this.#stop()
+  }
+
+  /**
+   * Every depth change of every key, unlike `current`, which is updated about
+   * once per frame. `time` is in ms.
+   */
+  onSample(listener: SampleListener) {
+    this.#samples = [...this.#samples, listener]
+    return () => {
+      this.#samples = this.#samples.filter((f) => f !== listener)
+    }
+  }
+
+  #emit(key: number, travel: number, time: number) {
+    for (const f of this.#samples) f(key, travel, time)
   }
 
   dispose() {
@@ -108,10 +126,12 @@ export class LiveTravelQuery {
 
   #onEvent(e: VendorEvent) {
     if (e.type !== "travel" || e.key >= MATRIX_SIZE) return
-    this.#reportedAt[e.key] = performance.now()
+    const now = performance.now()
+    this.#reportedAt[e.key] = now
     if (this.#frame.length === 0) this.#frame = new Array(MATRIX_SIZE).fill(0)
     this.#frame[e.key] = e.travel
     this.#dirty = true
+    this.#emit(e.key, e.travel, now)
     if (this.pushed) return
     this.pushed = true
     this.#later(this.#run, RESYNC_INTERVAL)
@@ -170,7 +190,12 @@ export class LiveTravelQuery {
       this.#fallBack()
       this.#request(true)
     }
-    this.#frame = frame.map((d, i) => (newer[i] ? this.#frame[i] : d))
+    const before = this.#frame
+    this.#frame = frame.map((d, i) => (newer[i] ? before[i] : d))
+    const now = performance.now()
+    this.#frame.forEach((d, i) => {
+      if (d !== (before[i] ?? 0)) this.#emit(i, d, now)
+    })
     this.current = [...this.#frame]
     this.#later(run, this.pushed ? RESYNC_INTERVAL : POLL_INTERVAL)
   }

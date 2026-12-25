@@ -31,6 +31,11 @@ export class TravelQuery {
   /** Profile the loaded data belongs to (null while loading). */
   #travelProfile: number | null = $state(null)
 
+  /** What the keyboard uses now, without edits that aren't applied yet. */
+  get applied(): KeyTravel[] | undefined {
+    return this.stagedTravel.base ?? this.travel.current
+  }
+
   /**
    * Right after a profile switch the previous profile's values are still
    * shown; an edit made then would take them as the keyboard's values.

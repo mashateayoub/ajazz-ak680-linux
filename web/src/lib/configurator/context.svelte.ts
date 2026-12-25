@@ -71,7 +71,13 @@ export const performanceStateContext =
   new Context<ConfiguratorPerformanceState>("ajazz-performance-state")
 
 export type ConfiguratorTabs =
-  "profiles" | "remap" | "performance" | "calibration" | "lighting" | "settings"
+  | "profiles"
+  | "remap"
+  | "performance"
+  | "calibration"
+  | "tester"
+  | "lighting"
+  | "settings"
 
 export class ConfiguratorGlobalState {
   tab: ConfiguratorTabs = $state("remap")

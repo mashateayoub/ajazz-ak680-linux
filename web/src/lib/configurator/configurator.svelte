@@ -15,6 +15,8 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 <script lang="ts">
   import { beforeNavigate } from "$app/navigation"
+  import { RAPID_TRIGGER } from "$lib/ajazz/protocol"
+  import { mmToUnits } from "$lib/distance"
   import { keyboardContext, type Keyboard } from "$lib/keyboard"
   import { Tabs } from "bits-ui"
   import { onDestroy, untrack } from "svelte"
@@ -37,6 +39,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import { settingsQueryContext } from "./queries/settings-query.svelte"
   import { pendingChangesContext } from "./queries/staged.svelte"
   import { travelQueryContext } from "./queries/travel-query.svelte"
+  import { keyTesterContext, KeyTesterState } from "./tester/state.svelte"
 
   let {
     keyboard,
@@ -57,6 +60,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   const remapTab = import("./remap/remap-tab.svelte")
   const performanceTab = import("./performance/performance-tab.svelte")
   const calibrationTab = import("./calibration/calibration-tab.svelte")
+  const testerTab = import("./tester/tester-tab.svelte")
   const lightingTab = import("./lighting/lighting-tab.svelte")
   const settingsTab = import("./settings/settings-tab.svelte")
 
@@ -78,8 +82,40 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   $effect(() => {
     liveTravelQuery.enabled =
       globalState.tab === "calibration" ||
+      globalState.tab === "tester" ||
       (globalState.tab === "performance" && performanceState.live)
   })
+
+  // key tester: counts what happens while its tab is open
+  const travelQuery = travelQueryContext.get()
+  const tester = keyTesterContext.set(new KeyTesterState())
+  const fullTravel = mmToUnits(untrack(() => keyboard.metadata.travel.max))
+  const thresholds = (key: number) => {
+    const t = travelQuery.applied?.[key]
+    return t
+      ? {
+          ...t,
+          rapidTrigger: (t.mode & RAPID_TRIGGER) !== 0,
+          limit: fullTravel - t.deadZone,
+        }
+      : null
+  }
+  $effect(() => {
+    if (globalState.tab !== "tester") return
+    untrack(() => tester.resume(liveTravelQuery.current, thresholds))
+    return liveTravelQuery.onSample((key, depth, time) => {
+      const t = thresholds(key)
+      if (t) tester.record(key, depth, time, t)
+    })
+  })
+  // typing there must not scroll the page or click the focused button;
+  // Shift+Tab and browser shortcuts keep working
+  const captureKey = (ev: KeyboardEvent) => {
+    if (globalState.tab !== "tester" || !tester.capture) return
+    if (ev.ctrlKey || ev.altKey || ev.metaKey) return
+    if (ev.shiftKey && ev.key === "Tab") return
+    ev.preventDefault()
+  }
 
   // the lighting can also be changed with Fn shortcuts on the keyboard: look
   // when the tab is opened, when the window is focused again and now and then
@@ -102,7 +138,6 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
   const pending = pendingChangesContext.get()
   // everything else changed on the keyboard is reported by the keyboard
-  const travelQuery = travelQueryContext.get()
   const keyboardSync = new KeyboardSync(
     // svelte-ignore state_referenced_locally
     keyboard,
@@ -162,7 +197,11 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   })
 </script>
 
-<svelte:window onbeforeunload={onBeforeUnload} />
+<svelte:window
+  onbeforeunload={onBeforeUnload}
+  onkeydowncapture={captureKey}
+  onkeyupcapture={captureKey}
+/>
 
 <ConfiguratorLayout>
   {#await profilesTab then { default: ProfilesTab }}
@@ -190,6 +229,13 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     <Tabs.Content value="calibration">
       {#snippet child({ props })}
         <CalibrationTab {...props} />
+      {/snippet}
+    </Tabs.Content>
+  {/await}
+  {#await testerTab then { default: TesterTab }}
+    <Tabs.Content value="tester">
+      {#snippet child({ props })}
+        <TesterTab {...props} />
       {/snippet}
     </Tabs.Content>
   {/await}

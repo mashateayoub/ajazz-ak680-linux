@@ -17,6 +17,7 @@ import {
   CrosshairIcon,
   GaugeIcon,
   Grid2x2Icon,
+  KeyboardIcon,
   LightbulbIcon,
   PencilIcon,
   SettingsIcon,
@@ -50,6 +51,7 @@ export const sidebarTabGroups: SidebarTabGroup[] = [
     group: "Maintain",
     tabs: [
       { label: "Calibration", value: "calibration", icon: CrosshairIcon },
+      { label: "Key Tester", value: "tester", icon: KeyboardIcon },
       { label: "Settings", value: "settings", icon: SettingsIcon },
     ],
   },

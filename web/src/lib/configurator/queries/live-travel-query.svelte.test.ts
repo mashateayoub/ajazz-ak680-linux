@@ -127,6 +127,26 @@ describe("LiveTravelQuery", () => {
     expect(kb.requests).toEqual([true, true])
   })
 
+  it("passes on every change, pushed or polled", async () => {
+    const { press, query } = setup()
+    const seen: [number, number][] = []
+    const stop = query.onSample((key, travel) => seen.push([key, travel]))
+    query.enabled = true
+    await vi.advanceTimersByTimeAsync(10)
+    press(9, 40, false)
+    await vi.advanceTimersByTimeAsync(60)
+    press(W, 100)
+    press(W, 120)
+    expect(seen).toEqual([
+      [9, 40],
+      [W, 100],
+      [W, 120],
+    ])
+    stop()
+    press(W, 0)
+    expect(seen.length).toBe(3)
+  })
+
   it("only polls without the event interface", async () => {
     const { kb, query } = setup({ pushesEvents: false })
     query.enabled = true

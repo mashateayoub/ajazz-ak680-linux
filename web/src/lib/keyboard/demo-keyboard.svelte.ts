@@ -194,6 +194,9 @@ export class DemoKeyboard implements Keyboard {
     await new Promise((r) => setTimeout(r, 40))
     return this.#depths()
   }
+  async getSwitchTypes() {
+    return new Array<number>(P.MATRIX_SIZE).fill(2)
+  }
   async calibrateRest() {}
   async calibrateTravel() {}
 

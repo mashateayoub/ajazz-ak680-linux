@@ -16,6 +16,9 @@
 import { Context } from "runed"
 import { SvelteMap } from "svelte/reactivity"
 
+/** Share of the nominal travel that counts as pressed all the way down. */
+export const FULL_TRAVEL_SHARE = 0.85
+
 /** Deepest travel seen per key while the full-travel calibration runs. */
 export class CalibrationState {
   step: "idle" | "rest" | "travel" = $state("idle")
