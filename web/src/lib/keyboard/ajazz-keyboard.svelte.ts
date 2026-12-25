@@ -23,7 +23,12 @@ import {
   type KeyboardMetadata,
 } from "./metadata"
 
+/** Why a session ended: the device was pulled out, or closed by the app. */
+export type CloseReason = "unplugged" | "closed"
+
 const VENDOR_ID = 0x3151
+/** How often an offline keyboard behind the dongle is looked for. */
+const WATCH_INTERVAL = 1500
 /** Vendor feature collection carrying the configuration protocol. */
 const USAGE_PAGE = 0xffff
 const USAGE = 0x02
@@ -41,6 +46,8 @@ const productIds = () => {
 export class AjazzKeyboard implements Keyboard {
   readonly demo = false
   readonly wireless: boolean
+  online = $state(true)
+  #watch: ReturnType<typeof setInterval> | undefined
 
   constructor(
     readonly hid: HIDDevice,
@@ -53,28 +60,45 @@ export class AjazzKeyboard implements Keyboard {
   }
 
   /** Called once when the session ends (unplug or manual disconnect). */
-  onClosed: (() => void) | null = null
+  onClosed: ((reason: CloseReason) => void) | null = null
 
-  #closed() {
-    const cb = this.onClosed
-    this.onClosed = null
-    cb?.()
+  /**
+   * The dongle reported the keyboard offline: ask it again now and then (in
+   * the transaction queue) so the app notices when it wakes up.
+   */
+  setOnline(online: boolean, dongle: DongleLink) {
+    this.online = online
+    clearInterval(this.#watch)
+    this.#watch = undefined
+    if (online || this.onClosed === null) return
+    this.#watch = setInterval(() => {
+      if (!this.hid.opened) return
+      this.device.link.batch(() => dongle.readStatus()).catch(() => {})
+    }, WATCH_INTERVAL)
   }
 
-  async disconnect() {
+  #closed(reason: CloseReason) {
+    clearInterval(this.#watch)
+    this.#watch = undefined
+    const cb = this.onClosed
+    this.onClosed = null
+    cb?.(reason)
+  }
+
+  async disconnect(reason: CloseReason = "closed") {
     try {
       if (this.hid.opened) await this.hid.close()
     } finally {
-      this.#closed()
+      this.#closed(reason)
     }
   }
 
-  async forget() {
+  async forget(reason: CloseReason = "closed") {
     try {
       if (this.hid.opened) await this.hid.close()
       await this.hid.forget()
     } finally {
-      this.#closed()
+      this.#closed(reason)
     }
   }
 
@@ -198,6 +222,33 @@ export class AjazzKeyboard implements Keyboard {
   }
 }
 
+/** How a device the browser reports would be used: by cable, dongle or not. */
+export function connectionOf(d: HIDDevice): "wired" | "dongle" | null {
+  if (!isConfigInterface(d)) return null
+  const { dongle, wired } = productIds()
+  if (wired.has(d.productId)) return "wired"
+  if (dongle.has(d.productId)) return "dongle"
+  return null
+}
+
+/** The browser's device picker, for keyboards on `kinds` (default: both). */
+export async function requestKeyboards(
+  kinds: ("wired" | "dongle")[] = ["wired", "dongle"],
+) {
+  const ids = productIds()
+  const pids = kinds.flatMap((k) => [
+    ...ids[k === "wired" ? "wired" : "dongle"],
+  ])
+  return navigator.hid.requestDevice({
+    filters: pids.map((productId) => ({
+      vendorId: VENDOR_ID,
+      productId,
+      usagePage: USAGE_PAGE,
+      usage: USAGE,
+    })),
+  })
+}
+
 /** Pick the configuration interface: prefer the USB cable over the dongle. */
 function pick(devices: HIDDevice[]) {
   const { dongle, wired } = productIds()
@@ -214,8 +265,18 @@ function pick(devices: HIDDevice[]) {
  * browser already has permission for is used directly.
  */
 export async function connect(
-  onDisconnect: (k: Keyboard) => void,
-  { choose = false }: { choose?: boolean } = {},
+  onDisconnect: (k: Keyboard, reason: CloseReason) => void,
+  {
+    choose = false,
+    hidDevice,
+    noPicker = false,
+  }: {
+    choose?: boolean
+    /** Only use devices the browser may already use (no user gesture). */
+    noPicker?: boolean
+    /** Connect to this device (already permitted) instead of picking one. */
+    hidDevice?: HIDDevice
+  } = {},
 ): Promise<Keyboard | null> {
   if (!("hid" in navigator)) {
     throw new Error(
@@ -227,27 +288,16 @@ export async function connect(
       "No keyboard description was built in (run tools/extract_layout.py).",
     )
   }
-  let hid = choose ? undefined : pick(await navigator.hid.getDevices())
-  if (!hid) {
-    const { dongle, wired } = productIds()
-    const granted = await navigator.hid.requestDevice({
-      filters: [...dongle, ...wired].map((productId) => ({
-        vendorId: VENDOR_ID,
-        productId,
-        usagePage: USAGE_PAGE,
-        usage: USAGE,
-      })),
-    })
-    hid = pick(granted)
-  }
+  let hid =
+    hidDevice ?? (choose ? undefined : pick(await navigator.hid.getDevices()))
+  if (!hid && !noPicker) hid = pick(await requestKeyboards())
   if (!hid) return null
   if (!hid.opened) await hid.open()
 
   const port = new WebHidPort(hid)
   const isDongle = productIds().dongle.has(hid.productId)
-  const link = new SerialLink(
-    isDongle ? new DongleLink(port) : new WiredLink(port),
-  )
+  const dongle = isDongle ? new DongleLink(port) : null
+  const link = new SerialLink(dongle ?? new WiredLink(port))
   const device = new AjazzDevice(link)
 
   try {
@@ -267,12 +317,15 @@ export async function connect(
       firmwareVersion,
     )
     const onHidDisconnect = (e: HIDConnectionEvent) => {
-      if (e.device === hid) keyboard.disconnect()
+      if (e.device === hid) keyboard.disconnect("unplugged")
     }
-    keyboard.onClosed = () => {
+    keyboard.onClosed = (reason) => {
       navigator.hid.removeEventListener("disconnect", onHidDisconnect)
-      onDisconnect(keyboard)
+      if (dongle) dongle.onOnlineChange = null
+      onDisconnect(keyboard, reason)
     }
+    if (dongle)
+      dongle.onOnlineChange = (online) => keyboard.setOnline(online, dongle)
     navigator.hid.addEventListener("disconnect", onHidDisconnect)
     return keyboard
   } catch (err) {
