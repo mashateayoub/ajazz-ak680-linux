@@ -55,6 +55,19 @@ describe("KeyTesterState", () => {
     expect(s.presses.get(2)).toBe(3)
   })
 
+  it("goes on from where the keys are when it is opened again", () => {
+    const s = new KeyTesterState()
+    s.record(4, 200, 0, fixed)
+    s.record(5, 200, 0, fixed)
+    // 4 was released meanwhile, 5 is still held and 6 was pressed
+    const depths = [0, 0, 0, 0, 0, 200, 200]
+    s.resume(depths, () => fixed)
+    s.record(4, 200, 100, fixed)
+    s.record(5, 210, 100, fixed)
+    s.record(6, 210, 100, fixed)
+    expect([4, 5, 6].map((k) => s.presses.get(k))).toEqual([2, 1, undefined])
+  })
+
   it("starts over on reset", () => {
     const s = new KeyTesterState()
     s.record(3, 200, 0, fixed)
