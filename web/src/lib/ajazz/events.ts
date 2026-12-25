@@ -26,6 +26,7 @@ export type VendorEvent =
   /** effect, brightness, speed or colour */
   | { type: "lighting" }
   /** comfort / sensitive / gaming / custom, or gamepad mode */
+  /** travel values changed (other keyboards: another travel preset) */
   | { type: "preset" }
   /** Win/Mac mode, Fn layer or another keyboard option */
   | { type: "options" }

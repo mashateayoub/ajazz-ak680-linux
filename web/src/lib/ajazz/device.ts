@@ -243,8 +243,8 @@ export class AjazzDevice {
 
   /**
    * Inside a batch: fail if the keyboard's active profile isn't `expected`.
-   * Travel, preset and lighting writes always hit the active profile, so the
-   * check must share the batch with the writes.
+   * Travel and lighting writes always hit the active profile, so the check
+   * must share the batch with the writes.
    */
   private async ensureProfile(l: Link, expected?: number) {
     if (expected === undefined) return
@@ -352,17 +352,6 @@ export class AjazzDevice {
 
   async setKeyParam(sub: number, index: number, data: number[]) {
     await this.w(P.setKeyParam(sub, index, data))
-  }
-
-  async magnetismMode() {
-    return P.decodeMagnetismMode(await this.q(P.getMagnetismMode()))
-  }
-
-  async setMagnetismMode(m: P.MagnetismMode, expectedProfile?: number) {
-    await this.link.batch(async (l) => {
-      await this.ensureProfile(l, expectedProfile)
-      await this.w(P.setMagnetismMode(m), l)
-    })
   }
 
   /** Live key travel (0.01 mm) for every matrix slot. */
