@@ -195,7 +195,7 @@ checksum unless noted; byte 0 is the command, `SET` = n, `GET` = n | 0x80.
 | profile | 4 / 132 | `[4, p]`, reply `r[1] = p` (0..3) |
 | lighting | 7 / 135 | `[7, mode, 4-speed, brightness 0..4, option<<4 \| 7 (colour) or 8 (rainbow), R, G, B]`, **BIT8**, 50 ms pre-delay; white is sent as `FA FF FA` |
 | options | 9 / 137 | `[9, os (0 win, 1 mac, 2 ios, 3 android), fnIndex, antiTouch, RTStab 0..4]` |
-| keymap | 10 / 138 | read one key `[138, slot, index]` → keycode at reply bytes 8..11 (reply echoes the header; verified on hardware); `slot = 4·profile + sub-layer`; write one key: `[10, profile, index, 0, 0, 1, sub-layer, chk, k0, k1, k2, k3]` |
+| keymap | 10 / 138 | read one key `[138, profile, index, 0, sub-layer]` → keycode at reply bytes 8..11 (reply echoes the header; verified on hardware); whole pages of 16 keycodes `[138, profile, 255, page 0..7, sub-layer]`, raw data without a header; write one key: `[10, profile, index, 0, 0, 1, sub-layer, chk, k0, k1, k2, k3]` |
 | macro | 11 / 139 | read `[139, n, page 0..3]`; write `[11, n, page, 56, last, 0, 0, chk]` + 56 bytes |
 | Fn layer | 16 / 144 | read one key `[144, os, fnIndex, index]` → keycode at bytes 8..11 (verified); write `[16, os (0 win, 1 mac, 2 android, 3 ios), fnIndex, index, …, k0..k3 at 8..11]` |
 | sleep | 17 / 145 | u16 LE seconds at bytes 8, 10, 12, 14: BT, 2.4 GHz, BT deep, 2.4 GHz deep (0 = never) |
@@ -224,6 +224,11 @@ usage, modifiers as usages 0xE0..0xE7), 1 mouse (`b2` = 240 + button),
 matrix (class field `defaultMatrix`) maps the 128 matrix slots to keys;
 `tools/extract_layout.py` turns it and the visual layout into the web app's
 device description.
+
+Behind the dongle, a write is only done about 200 ms after it was
+acknowledged: until then reads return the acknowledgement (all zeros) or the
+old value (measured 2026-12-25).  Wait until a read that echoes its header,
+such as the profile, is answered.
 
 ### Per-key magnetism arrays (`MAGNETISM_BY_ARR`)
 

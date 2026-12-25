@@ -42,7 +42,8 @@ export const TRAVEL_SUBS = {
   mode: P.Sub.KEY_MODE,
 } as const satisfies Record<keyof KeyTravel, number>
 
-const STALE_RETRIES = 3
+/** The keyboard is busy for 200 ms and more after a write. */
+const STALE_RETRIES = 10
 const STALE_WAIT = 30
 
 /** Battery from one dongle status; `last` is the last fresh level, if any. */
@@ -62,7 +63,14 @@ export function batteryFromStatus(
 export class AjazzDevice {
   constructor(readonly link: SerialLink) {}
 
-  private async q(p: P.Packet, link: Link = this.link) {
+  /** A write was sent and no reply since has shown that it is done. */
+  #writing = false
+
+  private async q(p: P.Packet, link: Link = this.link): Promise<Uint8Array> {
+    // Replies without an echo of the header (arrays, macros) can't be told
+    // from the acknowledgement or from the values before the write: wait
+    // until a read that has one is answered.
+    if (!p.echo && this.#writing) await this.q(P.getProfile(), link)
     let r = await link.query(p.msg, p.checksum, p.delay)
     // A read right after a write can pick up the write's all-zero
     // acknowledgement (seen as lighting "Off" after a colour change): ask
@@ -71,10 +79,12 @@ export class AjazzDevice {
       await sleep(STALE_WAIT)
       r = await link.query(p.msg, p.checksum, p.delay)
     }
+    if (p.echo) this.#writing = false
     return r
   }
 
   private w(p: P.Packet, link: Link = this.link) {
+    this.#writing = true
     return link.write(p.msg, p.checksum, p.delay)
   }
 
@@ -124,17 +134,18 @@ export class AjazzDevice {
 
   // ---- keymap -------------------------------------------------------------------
 
-  /** Read `indices` (default: every matrix slot) of a keymap slot, one key per request. */
+  /** Read `indices` (default: every matrix slot) of a layer, one key per request. */
   async keymap(
     profile: number,
     subLayer = 0,
     indices: number[] = [...Array(P.MATRIX_SIZE).keys()],
   ): Promise<P.Keycode[]> {
-    const slot = P.keymapSlot(profile, subLayer)
     return this.link.batch(async (l) => {
       const out = new Array<P.Keycode>(P.MATRIX_SIZE).fill(P.KC_NONE)
       for (const i of indices)
-        out[i] = P.decodeKeyReply(await this.q(P.getKeymapKey(slot, i), l))
+        out[i] = P.decodeKeyReply(
+          await this.q(P.getKeymapKey(profile, subLayer, i), l),
+        )
       return out
     })
   }

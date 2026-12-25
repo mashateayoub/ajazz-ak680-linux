@@ -67,6 +67,38 @@ describe("stale write acknowledgements", () => {
     const link = new QueueLink([])
     const device = new AjazzDevice(new SerialLink(link))
     expect((await device.lighting()).mode).toBe(0)
-    expect(link.queries).toBe(4)
+    expect(link.queries).toBe(11)
+  })
+})
+
+describe("reads after a write", () => {
+  /** Answers with zeros until `busy` queries after a write have passed. */
+  class BusyLink implements Link {
+    readonly wireless = true
+    asked: number[] = []
+    #busy = 0
+    async control() {}
+    async write() {
+      this.#busy = 3
+    }
+    async query(msg: number[]) {
+      this.asked.push(msg[0])
+      if (this.#busy > 0) {
+        this.#busy--
+        return reply()
+      }
+      return msg[0] === 132 ? reply(132, 1) : reply(...Array(64).fill(7))
+    }
+  }
+
+  it("wait until the keyboard answers before reading an array", async () => {
+    const link = new BusyLink()
+    const device = new AjazzDevice(new SerialLink(link))
+    await device.setProfile(1)
+    expect((await device.array(7)).every((v) => v === 7)).toBe(true)
+    // asked for the profile until it replied, then the two pages
+    expect(link.asked).toEqual([132, 132, 132, 132, 229, 229])
+    await device.array(7)
+    expect(link.asked).toHaveLength(8) // nothing written: no extra read
   })
 })
