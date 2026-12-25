@@ -434,6 +434,30 @@ describe("Staged sync", () => {
     expect(resource.current).toEqual({ a: 1, b: 1 })
   })
 
+  it("takes over a global setting even if the profile switches meanwhile", async () => {
+    for (const perProfile of [true, false]) {
+      const keyboard = { value: 1 }
+      const resource = fakeResource(keyboard)
+      let profile = 0
+      const pending = new PendingChanges({
+        app: () => profile,
+        keyboard: async () => profile,
+      })
+      const staged = pending.register(
+        new Staged(resource, {
+          label: "Test",
+          perProfile,
+          describe: () => [],
+          write: async () => {},
+        }),
+      )
+      const syncing = staged.sync(async () => 2)
+      profile = 1
+      expect(await syncing).toBe(true)
+      expect(resource.current).toBe(perProfile ? 1 : 2)
+    }
+  })
+
   it("ignores values read before a profile switch", async () => {
     const { keyboard, resource, pending, staged, read } = setupSync()
     keyboard.value = { a: 2, b: 2 }

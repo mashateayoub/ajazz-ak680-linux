@@ -247,7 +247,10 @@ export class Staged<T> {
       const fresh = await read()
       if (fresh === undefined) return true
       // the values belong to a profile that is no longer shown
-      if (generation !== this.#generation || profile !== this.profiles?.app())
+      if (
+        generation !== this.#generation ||
+        (this.options.perProfile && profile !== this.profiles?.app())
+      )
         return true
       if (!this.#syncable()) return false
       const { base } = this

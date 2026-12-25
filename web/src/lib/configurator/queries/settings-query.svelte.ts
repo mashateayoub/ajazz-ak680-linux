@@ -171,6 +171,9 @@ export class SettingsQuery {
     return this.stagedSleep.sync(() => this.#keyboard.getSleepTimes())
   }
 
+  /** The OS mode or Fn index changed, but the new Fn layer isn't loaded yet. */
+  #fnLayerStale = false
+
   async syncOptions() {
     const fnOf = () => {
       const o = this.stagedOptions.base ?? this.options.current
@@ -181,8 +184,12 @@ export class SettingsQuery {
       this.#keyboard.getKeyboardOptions(),
     )
     // Remap shows the Fn layer of the current OS mode / Fn index
-    if (fnOf() !== before) await this.#keymapQuery.staged.refresh()
-    return done
+    this.#fnLayerStale ||= fnOf() !== before
+    if (this.#fnLayerStale) {
+      await this.#keymapQuery.staged.refresh()
+      this.#fnLayerStale = this.#keymapQuery.keymap.error !== undefined
+    }
+    return done && !this.#fnLayerStale
   }
 
   setLighting(lighting: Lighting) {
