@@ -31,10 +31,12 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import ConfiguratorLayout from "./layout.svelte"
   import { useCableContext } from "./offline-banner.svelte"
   import { setConfiguratorQueryContext } from "./queries"
+  import { KeyboardSync } from "./queries/keyboard-sync"
   import { liveTravelQueryContext } from "./queries/live-travel-query.svelte"
   import { profileQueryContext } from "./queries/profile-query.svelte"
   import { settingsQueryContext } from "./queries/settings-query.svelte"
   import { pendingChangesContext } from "./queries/staged.svelte"
+  import { travelQueryContext } from "./queries/travel-query.svelte"
 
   let {
     keyboard,
@@ -87,7 +89,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     if (globalState.tab !== "lighting") return
     const sync = () => {
       if (document.visibilityState === "visible")
-        void untrack(() => settingsQuery.syncLighting())
+        void untrack(() => settingsQuery.syncLighting()).catch(() => {})
     }
     sync()
     const timer = setInterval(sync, LIGHTING_SYNC_INTERVAL)
@@ -98,9 +100,28 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     }
   })
 
+  const pending = pendingChangesContext.get()
+  // everything else changed on the keyboard is reported by the keyboard
+  const travelQuery = travelQueryContext.get()
+  const keyboardSync = new KeyboardSync(
+    // svelte-ignore state_referenced_locally
+    keyboard,
+    {
+      reset: () => profileQuery.reload(),
+      profile: async () => {
+        await profileQuery.profile.refetch()
+        return profileQuery.profile.error === undefined
+      },
+      options: () => settingsQuery.syncOptions(),
+      preset: () => travelQuery.sync(),
+      lighting: () => settingsQuery.syncLighting(),
+      sleep: () => settingsQuery.syncSleep(),
+    },
+    { busy: () => pending.busy, profile: () => globalState.profile },
+  )
+
   // closing or reloading the page would lose staged edits (here, not in
   // the header, so it also works while the window is too small)
-  const pending = pendingChangesContext.get()
   const onBeforeUnload = (ev: BeforeUnloadEvent) => {
     // during Apply a draft may be briefly replaced by the values read back
     if (pending.dirty || pending.busy) ev.preventDefault()
@@ -137,6 +158,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   onDestroy(() => {
     profileQuery.dispose()
     liveTravelQuery.dispose()
+    keyboardSync.dispose()
   })
 </script>
 

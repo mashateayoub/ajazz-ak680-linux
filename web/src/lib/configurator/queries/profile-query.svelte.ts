@@ -153,17 +153,31 @@ export class ProfileQuery {
       } catch (err) {
         toast.error(`Factory reset failed: ${err}`)
       } finally {
-        await Promise.all([
-          this.profile.refetch(),
-          this.#keymapQuery.keymap.refetch(),
-          this.#travelQuery.travel.refetch(),
-          this.#travelQuery.mode.refetch(),
-          this.#settingsQuery.lighting.refetch(),
-          this.#settingsQuery.sleep.refetch(),
-          this.#settingsQuery.options.refetch(),
-        ])
+        await this.#refetchAll()
       }
     })
+  }
+
+  #refetchAll() {
+    return Promise.all([
+      this.profile.refetch(),
+      this.#keymapQuery.keymap.refetch(),
+      this.#travelQuery.travel.refetch(),
+      this.#travelQuery.mode.refetch(),
+      this.#settingsQuery.lighting.refetch(),
+      this.#settingsQuery.sleep.refetch(),
+      this.#settingsQuery.options.refetch(),
+    ])
+  }
+
+  /** The keyboard was reset with its own shortcut: nothing shown is valid. */
+  async reload() {
+    if (this.#pending.busy) return false
+    if (this.#pending.dirty)
+      toast.info("The keyboard was reset; unapplied changes were dropped.")
+    this.#pending.forgetAll()
+    await this.#pending.hold(() => this.#refetchAll())
+    return true
   }
 }
 

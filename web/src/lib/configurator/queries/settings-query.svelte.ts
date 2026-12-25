@@ -140,31 +140,38 @@ export class SettingsQuery {
 
   /**
    * Show lighting changed with the keyboard's own Fn shortcuts, keeping
-   * unapplied edits. Runs in the background: failures are left to the next
-   * call.
+   * unapplied edits. Runs in the background: false if it has to be tried
+   * again later.
    */
-  async syncLighting() {
-    if (!this.#keyboard.online) return
+  async syncLighting(): Promise<boolean> {
+    if (!this.#keyboard.online) return false
     if (this.lighting.error !== undefined) {
       // the first read failed: nothing is shown yet
-      if (!this.lighting.loading && !this.stagedLighting.base)
-        await this.stagedLighting.refresh().catch(() => {})
-      return
+      if (this.lighting.loading || this.stagedLighting.base) return false
+      await this.stagedLighting.refresh()
+      return this.lighting.error === undefined
     }
-    if (!this.lightingReady) return
-    const profile = this.#profile
-    await this.stagedLighting
-      .sync(async () => {
-        const fresh = await this.#keyboard.getLighting()
-        const known = this.stagedLighting.base ?? this.lighting.current
-        if (sameValue(fresh, known)) return undefined
-        // another profile's lighting (switched on the keyboard, not noticed
-        // yet) isn't a change to this one
-        return (await this.#keyboard.getProfile()) === profile
-          ? fresh
-          : undefined
-      })
-      .catch(() => {})
+    if (!this.lightingReady) return false
+    return this.stagedLighting.syncProfile(() => this.#keyboard.getLighting())
+  }
+
+  /** Same for the sleep times and for OS mode, Fn layer, anti-mistouch. */
+  syncSleep() {
+    return this.stagedSleep.sync(() => this.#keyboard.getSleepTimes())
+  }
+
+  async syncOptions() {
+    const fnOf = () => {
+      const o = this.stagedOptions.base ?? this.options.current
+      return `${o?.os} ${o?.fnIndex}`
+    }
+    const before = fnOf()
+    const done = await this.stagedOptions.sync(() =>
+      this.#keyboard.getKeyboardOptions(),
+    )
+    // Remap shows the Fn layer of the current OS mode / Fn index
+    if (fnOf() !== before) await this.#keymapQuery.staged.refresh()
+    return done
   }
 
   setLighting(lighting: Lighting) {
