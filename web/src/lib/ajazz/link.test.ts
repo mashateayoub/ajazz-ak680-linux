@@ -162,6 +162,21 @@ describe("DongleLink", () => {
     }
     await expect(link.query([0x84])).rejects.toThrow(/timeout/)
   })
+
+  it("asks once more when a read isn't answered", async () => {
+    const dongle = new FakeDongle()
+    let time = 0
+    const link = new DongleLink(dongle, noSleep, () => (time += 100))
+    const send = dongle.send.bind(dongle)
+    let lost = 1
+    dongle.send = async (d) => {
+      await send(d)
+      if (d[0] === 0x84 && lost-- > 0) dongle.busyPolls = Infinity
+      else if (d[0] === 0x84) dongle.busyPolls = 2
+    }
+    expect((await link.query([0x84]))[0]).toBe(0x84)
+    expect(dongle.log.filter((c) => c[0] === 0x84)).toHaveLength(2)
+  })
 })
 
 describe("WiredLink", () => {

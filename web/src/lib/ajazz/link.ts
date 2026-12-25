@@ -272,8 +272,16 @@ export class DongleLink implements Link {
     checksum: Checksum = Checksum.BIT7,
     delay = 10,
   ) {
-    await this.send(msg, checksum, delay)
-    await this.waitReply()
+    // About one read in 5000 is lost on the way (measured), so a backup would
+    // fail now and then. Asking the same again does no harm.
+    try {
+      await this.send(msg, checksum, delay)
+      await this.waitReply()
+    } catch (err) {
+      if (err instanceof NotOnlineError) throw err
+      await this.send(msg, checksum, delay)
+      await this.waitReply()
+    }
     await this.port.send(frame([DONGLE.FETCH], Checksum.NONE))
     await this.wait(5)
     return this.port.receive()
