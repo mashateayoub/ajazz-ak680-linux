@@ -1,24 +1,6 @@
-# hmkconf - Web Configurator for libhmk Keyboards
+# ajazz-config
 
-For more information about libhmk, see the [libhmk repository](https://github.com/peppapighs/libhmk).
-
-## Prerequisites
-
-- [Node.js](https://nodejs.org/en/)
-- [bun](https://bun.sh)
-
-## Getting Started
-
-1. Install the dependencies:
-
-```bash
-bun install
-```
-
-2. Start the development server:
-
-```bash
-bun dev
-```
-
-Open [http://localhost:5173](http://localhost:5173) with your browser to see the result.
+The web app of this repository: a configurator for the AJAZZ AK680 MAX, based on
+[hmkconf](https://github.com/peppapighs/hmkconf) (GPL-3.0). See
+[the install guide](../docs/INSTALL.md) to use it and
+[the development notes](../docs/DEVELOPMENT.md) to work on it.

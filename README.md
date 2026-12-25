@@ -1,133 +1,112 @@
-# AJAZZ AK680 MAX driver for Linux
+# ajazz-config: configure the AJAZZ AK680 MAX on Linux
 
-Runs the **official AJAZZ keyboard driver UI** (v2.1.87, Windows-only) on
-Debian/Ubuntu, for the AK680 MAX (8+8K) magnetic-switch keyboard and other
-Rongyuan-based AJAZZ keyboards — wired or through the 2.4 GHz dongle.
+A configurator for the AJAZZ AK680 MAX (8+8K) magnetic-switch keyboard. It runs
+in a Chrome window on your own computer and talks to the keyboard directly, over
+the USB cable or the 2.4 GHz dongle. No Windows, no Wine, no account, and it
+sends nothing to the internet.
 
-The Windows package is an Electron UI plus a native helper, `iot_driver.exe`,
-that relays HID reports. This project keeps the UI unchanged, runs it on Linux
-Electron, and replaces the helper with [`driver/ajazz_iot_driver.py`](driver/ajazz_iot_driver.py),
-a dependency-free Python reimplementation of its gRPC-web API over `/dev/hidraw`.
-How that was recovered is in [docs/PROTOCOL.md](docs/PROTOCOL.md).
+[**Download**](https://github.com/mashateayoub/ajazz-ak680-linux/releases/latest) ·
+[Install guide](docs/INSTALL.md) ·
+[Troubleshooting](docs/INSTALL.md#troubleshooting) ·
+[Report a problem](https://github.com/mashateayoub/ajazz-ak680-linux/issues/new/choose)
 
-No vendor files are included here: the installer builds the app from your own
-copy of the official installer.
+![Performance tab: actuation and Rapid Trigger per key, with a live graph of the key's travel](docs/screenshots/performance.webp)
 
-## Install
-
-```sh
-sudo apt install python3 p7zip-full curl unzip
-./install.sh ~/Downloads/Compressed/AJAZZ_AK680_MAX_8_8K_tripe_mode_RGB_magnetic_switch_keyboard_drive_V2.1.87.zip
-```
-
-(The `.exe` inside the zip works too; with no argument the script searches `~/Downloads`.)
-
-It installs, per user:
-
-| what | where |
-|---|---|
-| app (Electron 22.3.15 + vendor UI) | `~/.local/share/ajazz-driver/` |
-| driver service (starts at login) | `~/.config/systemd/user/ajazz-iot-driver.service` |
-| launcher / menu entry | `~/.local/bin/ajazz-driver`, "AJAZZ Driver" |
-| udev rule (only if none grants access to VID `3151`) | `/etc/udev/rules.d/70-ajazz-rongyuan.rules` (asks for sudo) |
-
-Remove with `./uninstall.sh`.
-
-## Use
-
-Start **AJAZZ Driver** from the app menu. Over 2.4 GHz, wake the keyboard
-(press a key) if it shows as asleep; the first connection reads the whole
-configuration and takes a few seconds.
-
-Check what the driver sees:
-
-```sh
-~/.local/share/ajazz-driver/driver/ajazz_iot_driver.py \
-    --devices ~/.local/share/ajazz-driver/driver/devices.toml --list
-journalctl --user -u ajazz-iot-driver -f     # driver log
-```
-
-## What works
-
-* Device detection (wired and 2.4 GHz dongle), battery and online status
-* Everything the UI does through `sendMsg`/`readMsg`: key mapping, Fn layers,
-  macros, magnetic-switch travel / rapid trigger / dead zones, calibration,
-  lighting effects, profiles
-* On-keyboard change notifications (profile, Fn layer, lighting) via the vendor
-  input report
-* Microphone mute buttons (`pactl`), system info widgets, UI settings storage
-
-Not ported: music/screen-sync lighting modes, Bluetooth OTA firmware updates,
-weather widget.
-
-## Security
-
-The driver listens on `127.0.0.1:3814` (the port the UI expects) and only
-accepts requests from the Electron app (`file://` origin) or non-browser
-clients, so websites cannot reach the keyboard through it. It forwards only
-the vendor report of the keyboard's input interface, never keystrokes.
-
-## ajazz-config: our own web app (WebHID)
-
-[`web/`](web/) is a native configurator for the AK680 MAX, built on
-[hmkconf](https://github.com/peppapighs/hmkconf) (GPL-3.0). It talks to the
-keyboard straight from Chrome, Chromium, Edge or Brave with WebHID (USB cable or
-2.4 GHz dongle), with no AJAZZ code at runtime and no network access.
-
-```sh
-./install-web.sh          # after ./install.sh, or: ./install-web.sh <AJAZZ installer>
-ajazz-config              # or "AJAZZ Config" in the app menu
-```
-
-This builds the app, which needs Node.js 20.19+ or 22.12+ and npm. Without them,
-install a finished build from the
-[releases](https://github.com/mashateayoub/ajazz-ak680-linux/releases); the
-script is all you need for that, not the whole checkout:
-
-```sh
-./install-web.sh --release          # the latest, or e.g. --release v1.0.0
-```
-
-It checks the download against the release's SHA-256 hash. The keyboard's layout
-comes from AJAZZ's own app and so is not in a release: it is generated on your
-computer, from the official UI if `./install.sh` installed it, otherwise from the
-AJAZZ installer you add to the command (that needs `7z`, from `p7zip-full`, and
-`unzip` for a `.zip`).
-
-**To update**, run the same command again (after `git pull`, if you build it
-yourself). Then close the app and start it again; there is no need to clear
-Chrome's cache, as `ajazz-config` opens every new build under a new address.
-
-It installs to `~/.local/share/ajazz-config`, serves it on
-`http://127.0.0.1:4791` (user service `ajazz-config`), and opens it as an app
-window. Try it without a keyboard at `/demo`.
+## Features
 
 | tab | what it does |
 |---|---|
-| Profiles | switch the active profile (4); export / import a profile as JSON; back up and restore the whole keyboard (all profiles, Fn layers, macros, pictures, settings) as one file |
-| Remap | base layer per profile, Fn layer; keyboard, media, mouse keys |
-| Performance | per-key actuation, release point, Rapid Trigger with separate press/release sensitivity, bottom dead zone |
-| Advanced Keys | Snap Tap (SOCD) pairs, mod-tap, toggle and Dynamic Keystroke (DKS) keys |
-| Macros | record or build macros of keys and mouse buttons, with the pause after every step; play them N times, while held or until pressed again |
-| Calibration | live key travel; rest-position and full-travel calibration |
-| Key Tester | live depth, press counter and chatter per key, switch types |
-| Lighting | 19 effects plus off, brightness, speed, direction, colour or rainbow; five custom pictures with a colour for every key |
-| Settings | Windows/macOS mode, anti-mistouch, RT stability, sleep timers, battery, factory reset |
+| Profiles | switch between the 4 profiles; export and import one as JSON; back up and restore the whole keyboard as one file |
+| Remap | base layer per profile, and the Fn layer; keyboard, media and mouse keys |
+| Performance | per key: actuation point, release point, Rapid Trigger with separate press and release sensitivity, bottom dead zone; live travel graph |
+| Advanced Keys | Snap Tap (SOCD) pairs, Mod-Tap, Toggle and Dynamic Keystroke (DKS) |
+| Macros | record or build macros of keys and mouse buttons; play them N times, while held, or until pressed again |
+| Lighting | 19 effects, brightness, speed, direction, colour or rainbow; five custom pictures with a colour for every key |
+| Calibration | rest position and full travel |
+| Key Tester | live depth, press counter and chatter per key |
+| Settings | Windows/macOS mode, anti-mistouch, Rapid Trigger stability, sleep timers, battery, factory reset |
 
-While the official UI is closed, the driver service doesn't touch the keyboard,
-so both can stay installed. Don't run both apps at the same time.
+| Advanced Keys | Macros | Lighting |
+|---|---|---|
+| ![Advanced Keys tab](docs/screenshots/advanced-keys.webp) | ![Macros tab](docs/screenshots/macros.webp) | ![Lighting tab](docs/screenshots/lighting.webp) |
 
-## Tests
+## Install
 
-```sh
-python3 -m unittest discover -s tests -v
-(cd web && npm test && npm run check)
-```
+You need Linux with systemd, Python 3, `7z`, `curl`, `unzip`, and Chrome, Chromium,
+Brave or Edge.
 
-## Releases
+1. Download the **8+8K** driver zip from
+   [AJAZZ's software page](https://ajazzstore.com/blogs/software/ajazz-ak680-max-wireless-driver)
+   and leave it in `~/Downloads`. It is not run: the installer only reads the
+   keyboard's layout from it, which can't be shipped here because it is AJAZZ's.
+2. Run:
 
-Pushing a tag such as `v1.0.0` runs
-[`release.yml`](.github/workflows/release.yml): it tests and builds the web app,
-packs it with [`tools/package_release.sh`](tools/package_release.sh) and attaches
-it to a GitHub release. The script refuses a build that has the generated layout
-in it, so run it from a clean checkout to make a release by hand.
+   ```sh
+   sudo apt install python3 p7zip-full curl unzip      # Debian, Ubuntu, Mint
+   curl -fLO https://github.com/mashateayoub/ajazz-ak680-linux/releases/latest/download/install-web.sh
+   bash install-web.sh --release
+   ```
+
+   It asks for your password only to add the udev rule that lets your user open
+   the keyboard.
+3. Start **AJAZZ Config** from the app menu, press **Connect keyboard** and choose the
+   keyboard.
+
+The [install guide](docs/INSTALL.md) has the packages for other distributions,
+updating, uninstalling, building from source and troubleshooting.
+
+**First steps:** make a backup in *Profiles → Back Up* before you change
+anything. Changes wait until you press **Apply**. To look around without a
+keyboard, open <http://127.0.0.1:4791/demo>.
+
+## Supported hardware
+
+| | |
+|---|---|
+| Keyboard | AJAZZ AK680 MAX, 8+8K version (firmware id 2343). Other models are refused, not guessed at |
+| Connection | USB cable (`3151:502f`) and 2.4 GHz dongle (`3151:5026`). Not Bluetooth |
+| Tested with | firmware 0315, on Linux Mint 22.3 with Chrome |
+
+Good to know:
+
+- Lighting is shared by all four profiles. That is how the keyboard stores it.
+- The keyboard ignores the "comfort / sensitive / gaming" presets of the official
+  app, so there are none here. It has no gamepad mode either.
+- Firmware updates, and lighting that follows music or the screen, are not
+  supported.
+- Not everything was tried on a real keyboard yet: macros with mouse buttons,
+  macros that play "until pressed again", and restoring a backup after a factory
+  reset.
+
+## The official AJAZZ app on Linux
+
+This repository started as a way to run AJAZZ's own Windows app (v2.1.87) on
+Linux, and that still works. Its interface runs unchanged on Linux Electron, and
+[a small Python service](driver/ajazz_iot_driver.py) replaces its Windows driver.
+You don't need it for ajazz-config. It may be useful for other AJAZZ keyboards
+made by Rongyuan (USB vendor id `3151`), but only the AK680 MAX was tested. See
+[the guide](docs/INSTALL.md#the-official-ajazz-app).
+
+Both can be installed, but don't use them at the same time: they get each other's
+answers from the keyboard.
+
+## Security and privacy
+
+- Everything stays on your computer. The app is served on `127.0.0.1:4791`, only
+  to your own machine.
+- The browser asks before a page may use the keyboard, and only its
+  configuration interface is opened, never what you type. The key tester and the
+  macro recorder see keys the way any page does: while their window has focus.
+- The install script checks the SHA-256 hash of the download.
+
+## Development
+
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) covers building, tests and releases;
+[docs/PROTOCOL.md](docs/PROTOCOL.md) is the keyboard's protocol as recovered
+from the official app and checked on the keyboard.
+
+## Licence
+
+GPL-3.0. The web app is based on [hmkconf](https://github.com/peppapighs/hmkconf);
+see [NOTICE](NOTICE). Not affiliated with or endorsed by AJAZZ. No AJAZZ files are
+included. Use at your own risk.

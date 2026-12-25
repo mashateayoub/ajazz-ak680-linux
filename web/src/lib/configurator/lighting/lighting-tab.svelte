@@ -113,7 +113,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
           Click or drag over keys to colour them.
         {:else}
           Preview: the keyboard draws its own animation, which can differ.
-          Lighting belongs to the active profile.
+          Lighting is shared by all profiles.
         {/if}
       </span>
       <KeyboardEditor.LayoutDialog />

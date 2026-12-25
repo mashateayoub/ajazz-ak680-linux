@@ -1,0 +1,42 @@
+name: Something doesn't work
+description: A problem with ajazz-config, the installer or the official app on Linux
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: The [troubleshooting list](https://github.com/mashateayoub/ajazz-ak680-linux/blob/main/docs/INSTALL.md#troubleshooting) solves the common ones.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and any message you saw.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: At the bottom left of the app, with the keyboard's firmware.
+      placeholder: ajazz-config 1.0.0 · firmware 0315
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: Connection
+      options: [2.4 GHz dongle, USB cable, It never connected]
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Linux distribution and browser
+      placeholder: Linux Mint 22.3, Chrome 143 (.deb)
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Output
+      description: For install problems, everything the script printed.
+      render: text

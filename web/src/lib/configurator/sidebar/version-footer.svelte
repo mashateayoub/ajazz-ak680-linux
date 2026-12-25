@@ -14,6 +14,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 
 <script lang="ts">
+  import { version } from "$app/environment"
   import * as Sidebar from "$lib/components/ui/sidebar"
   import { keyboardContext } from "$lib/keyboard"
 
@@ -26,7 +27,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 <Sidebar.Menu>
   <Sidebar.MenuItem>
     <Sidebar.GroupLabel class="truncate readout text-[11px]">
-      ajazz-config · {fw}
+      ajazz-config {version} · {fw}
     </Sidebar.GroupLabel>
   </Sidebar.MenuItem>
 </Sidebar.Menu>

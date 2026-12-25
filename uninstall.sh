@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Remove everything install.sh created (keyboard settings stored on the keyboard are kept).
+# For the web app: ./install-web.sh --uninstall
 set -euo pipefail
 APP_NAME="ajazz-driver"
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
