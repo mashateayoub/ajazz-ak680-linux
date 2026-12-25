@@ -164,7 +164,6 @@ export class ProfileQuery {
       this.profile,
       this.#keymapQuery.keymap,
       this.#travelQuery.travel,
-      this.#travelQuery.mode,
       this.#settingsQuery.lighting,
       this.#settingsQuery.sleep,
       this.#settingsQuery.options,
