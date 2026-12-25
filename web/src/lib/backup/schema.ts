@@ -127,7 +127,6 @@ export const backupSchema = z.object({
         travel,
         /** per matrix slot; null = a normal key */
         advanced: z.array(advancedKey.nullable()).length(MATRIX_SIZE),
-        preset: z.enum(["comfort", "sensitive", "gaming", "custom"]),
         lighting,
       }),
     )

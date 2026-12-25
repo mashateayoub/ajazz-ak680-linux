@@ -91,12 +91,11 @@ async function readAll(
       profiles.push(
         await onProfile(keyboard, p, async () => {
           step(`${name}: key travel`)
-          const { preset } = await keyboard.getMagnetismMode()
           const travel = await keyboard.getTravel()
           step(`${name}: advanced keys`)
           const advanced = await keyboard.getAdvancedKeys(p)
           const lighting = await keyboard.getLighting()
-          return { keymap, travel, advanced, preset, lighting }
+          return { keymap, travel, advanced, lighting }
         }),
       )
     }
@@ -224,7 +223,6 @@ export function compareBackups(
     ]
     perKey(`${name}, key travel`, p.travel.map(fields), q.travel.map(fields))
     perKey(`${name}, advanced keys`, p.advanced, q.advanced)
-    whole(`${name}, preset`, p.preset, q.preset)
     whole(`${name}, lighting`, stored(p), stored(q))
   }
   for (const os of FN_LAYERS)
@@ -322,15 +320,7 @@ async function writeProfile(
   now: ProfileData,
   next: ProfileData,
 ) {
-  let { advanced } = now
-  // a preset replaces the travel values of every key
-  if (next.preset !== now.preset) {
-    await keyboard.setMagnetismMode(
-      { ...(await keyboard.getMagnetismMode()), preset: next.preset },
-      p,
-    )
-    advanced = await keyboard.getAdvancedKeys(p)
-  }
+  const { advanced } = now
   const keys = keysOf(keyboard)
   // "other" modes can't be made by this app: such keys stay as they are and
   // show up in the comparison
