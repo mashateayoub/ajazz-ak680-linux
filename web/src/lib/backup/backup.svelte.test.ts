@@ -68,7 +68,7 @@ async function configured() {
     repeat: 2,
     events: [
       { type: "button", button: 0, down: true, delay: 5 },
-      { type: "move", dx: 3, dy: -4, delay: 5 },
+      { type: "move", dx: -128, dy: 127, delay: 5 },
     ],
   })
   const picture = await kb.getPicture(4)
