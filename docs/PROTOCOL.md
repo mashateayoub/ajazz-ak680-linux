@@ -251,6 +251,26 @@ values); u16 arrays take pages 0..3, u8 arrays pages 0..1.  Array writes:
 setting for with defaults; the web app instead reads the array, changes the
 selected keys and writes back only the pages that changed.
 
+### Advanced keys
+
+An advanced key is its mode byte (sub 7) plus per-key parameters and, for all
+but snap, the keycodes in its four keymap sub-layers.  Writes go in the
+vendor UI's order: keycodes, parameters, then the mode bytes.
+
+| mode | keycodes in sub-layers 0..3 | parameters |
+|---|---|---|
+| 3 MT (mod-tap) | hold key, tap key, 0, 0 | sub 5: hold time, unit 10 ms, 1..100 (vendor default 20) |
+| 4 TGL (held down) / 5 TGL (repeated) | key, 0, 0, 0 | none |
+| 7 snap | unchanged | sub 9: matrix index of the other key |
+
+Snap is always written to both keys, each naming the other; resetting one key
+resets its partner.  A key that leaves MT, TGL or DKS gets its default
+keycode back in sub-layer 0 and zeros in 1..3.  Bit 7 of the mode byte (Rapid
+Trigger) is independent of the mode and is kept.
+
+Per-key parameter reads (`[229, sub, 0, index]`) reply with the raw data from
+byte 0, without a header.
+
 Verified read-only on the AK680 MAX over the dongle (2026-12-08): device id
 2343, firmware 0x0315, profile, battery (dongle `[F7]`, 51 % on 2026-12-09), options, lighting (custom picture 1:
 `87 0d 04 04 00 00 c8 c8`), sleep times, magnetism preset, single-key keymap

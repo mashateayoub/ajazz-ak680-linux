@@ -13,6 +13,7 @@
  * this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import type { AdvancedKeys } from "$lib/ajazz/advanced"
 import type { KeyboardOptions, Keycode } from "$lib/ajazz/protocol"
 import { keyboardContext, LAYER_BASE, type FnContext } from "$lib/keyboard"
 import { getKeycodeMetadata, isProtectedKeycode } from "$lib/keycodes"
@@ -168,10 +169,27 @@ export class KeymapQuery {
     return false
   }
 
+  /**
+   * The base binding of a mod-tap or toggle key is part of that mode, so it
+   * is edited there.
+   */
+  #isAdvanced(layer: number, key: number) {
+    if (layer !== LAYER_BASE) return false
+    const advanced = this.#pending.find<AdvancedKeys>("advanced")
+    return [advanced?.base, advanced?.resource.current].some((all) => {
+      const a = all?.[key]
+      return !!a && a.type !== "snap"
+    })
+  }
+
   /** Returns true if the change was staged. */
   set(params: { layer: number; key: number; keycode: Keycode }): boolean {
     const { layer, key, keycode } = params
     if (!this.#ready() || this.#fnLayerPending([layer])) return false
+    if (this.#isAdvanced(layer, key)) {
+      toast.info("Change this key in Advanced Keys.")
+      return false
+    }
     const existing = this.keymap.current?.[layer]?.[key]
     if (existing !== undefined && isProtectedKeycode(existing)) {
       toast.error(
@@ -194,9 +212,10 @@ export class KeymapQuery {
   setMany(changes: { layer: number; key: number; keycode: Keycode }[]) {
     if (!this.#ready() || this.#fnLayerPending(changes.map((c) => c.layer)))
       return
-    // keep bindings made in the official app
+    // keep bindings made in the official app, and advanced keys
     changes = changes.filter(
       ({ layer, key }) =>
+        !this.#isAdvanced(layer, key) &&
         !isProtectedKeycode(this.keymap.current?.[layer]?.[key] ?? 0),
     )
     if (changes.length === 0) return

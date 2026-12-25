@@ -18,6 +18,7 @@ import { keyboardContext } from "$lib/keyboard"
 import { Context, resource, type ResourceReturn } from "runed"
 import { toast } from "svelte-sonner"
 import { globalStateContext } from "../context.svelte"
+import { advancedQueryContext } from "./advanced-query.svelte"
 import { keymapQueryContext } from "./keymap-query.svelte"
 import { settingsQueryContext } from "./settings-query.svelte"
 import { pendingChangesContext } from "./staged.svelte"
@@ -34,6 +35,7 @@ export class ProfileQuery {
   #globalState = globalStateContext.get()
   #keymapQuery = keymapQueryContext.get()
   #travelQuery = travelQueryContext.get()
+  #advancedQuery = advancedQueryContext.get()
   #settingsQuery = settingsQueryContext.get()
   #pending = pendingChangesContext.get()
 
@@ -165,6 +167,7 @@ export class ProfileQuery {
       this.#keymapQuery.keymap,
       this.#travelQuery.travel,
       this.#travelQuery.mode,
+      this.#advancedQuery.keys,
       this.#settingsQuery.lighting,
       this.#settingsQuery.sleep,
       this.#settingsQuery.options,

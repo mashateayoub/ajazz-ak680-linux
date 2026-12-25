@@ -15,6 +15,7 @@
 
 import { keyboardContext } from "$lib/keyboard"
 import { globalStateContext } from "../context.svelte"
+import { AdvancedQuery, advancedQueryContext } from "./advanced-query.svelte"
 import { KeymapQuery, keymapQueryContext } from "./keymap-query.svelte"
 import {
   LiveTravelQuery,
@@ -37,6 +38,8 @@ export function setConfiguratorQueryContext() {
   )
   keymapQueryContext.set(new KeymapQuery())
   travelQueryContext.set(new TravelQuery())
+  // after the keymap and the travel settings, which it changes parts of
+  advancedQueryContext.set(new AdvancedQuery())
   liveTravelQueryContext.set(new LiveTravelQuery())
   settingsQueryContext.set(new SettingsQuery())
   // Profile query depends on all other queries.

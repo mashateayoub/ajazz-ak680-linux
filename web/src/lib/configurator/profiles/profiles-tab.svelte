@@ -15,6 +15,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 <script lang="ts">
   import { DownloadIcon, UploadIcon } from "@lucide/svelte"
+  import { usesSubLayers } from "$lib/ajazz/advanced"
   import type { KeyTravel } from "$lib/ajazz/device"
   import { MATRIX_SIZE, RAPID_TRIGGER } from "$lib/ajazz/protocol"
   import FixedScrollArea from "$lib/components/fixed-scroll-area.svelte"
@@ -189,11 +190,15 @@ this program. If not, see <https://www.gnu.org/licenses/>.
           }
           await ensureProfile()
           const current = await keyboard.getKeymap({ profile })
+          const currentTravel = await keyboard.getTravel()
           for (const [key, keycode] of data.keymap.entries()) {
             if (current[LAYER_BASE][key] === keycode) continue
             // never overwrite bindings made in the official app (macros, …),
             // and never write ones this app cannot edit
+            // the keycodes of mod-tap, toggle and DKS keys belong to that mode
             if (
+              usesSubLayers(currentTravel[key].mode) ||
+              usesSubLayers(data.travel[key].mode) ||
               isProtectedKeycode(current[LAYER_BASE][key]) ||
               isProtectedKeycode(keycode)
             ) {
@@ -206,7 +211,6 @@ this program. If not, see <https://www.gnu.org/licenses/>.
           // Advanced modes (DKS, mod-tap, toggle, snap) depend on settings the
           // file doesn't carry: keep the destination's mode, take only the
           // Rapid Trigger bit from the file.
-          const currentTravel = await keyboard.getTravel()
           const travel = data.travel.map((t, i) => ({
             ...t,
             mode:
