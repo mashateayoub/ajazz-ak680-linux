@@ -110,23 +110,30 @@ describe("macro buffers", () => {
   })
 })
 
-/** Keeps macro pages as the keyboard does: a write replaces what it covers. */
+/**
+ * Keeps macros as the keyboard does: pages are collected in one buffer, and the
+ * last one stores it at 128 times the index, if that is the start of a slot.
+ */
 class MacroLink implements Link {
   readonly wireless = false
-  memory = new Uint8Array(256).fill(0x55)
+  memory = new Uint8Array(32 * 256).fill(0xff)
+  buffer = new Uint8Array(256).fill(0x55)
   reads = 0
   async control() {}
   async write(msg: ArrayLike<number>) {
     const m = Array.from(msg)
     expect(m[0]).toBe(11)
-    this.memory.set(m.slice(8, 8 + m[3]).slice(0, 256 - m[2] * 56), m[2] * 56)
+    const at = m[2] * 56
+    this.buffer.set(m.slice(8, 8 + m[3]).slice(0, 256 - at), at)
+    if (m[4] === 1 && m[1] % 2 === 0) this.memory.set(this.buffer, m[1] * 128)
   }
   async query(msg: ArrayLike<number>) {
     // the wait for the end of a write asks for the profile
     if (msg[0] !== 139)
       return Uint8Array.from([msg[0], ...new Array(63).fill(0)])
     this.reads++
-    return this.memory.slice(msg[2] * 64, msg[2] * 64 + 64)
+    const at = msg[1] * 256 + msg[2] * 64
+    return this.memory.slice(at, at + 64)
   }
 }
 
@@ -165,18 +172,34 @@ describe("macros on the keyboard", () => {
     await expect(device.setMacro(0, { repeat: 1, events })).rejects.toThrow(
       "too long",
     )
-    await expect(device.setMacro(50, null)).rejects.toThrow(RangeError)
+    await expect(device.setMacro(32, null)).rejects.toThrow(RangeError)
   })
 
-  it("mark only the last page as the last", () => {
+  it("don't touch each other", async () => {
+    const { device } = setup()
+    const macro = (usage: number): Macro => ({
+      repeat: 1,
+      events: [key(usage, true, 1)],
+    })
+    for (const slot of [31, 0, 2, 1])
+      await device.setMacro(slot, macro(4 + slot))
+    for (const slot of [0, 1, 2, 31])
+      expect(await device.macro(slot)).toEqual(macro(4 + slot))
+    expect(await device.macro(3)).toBeNull()
+  })
+
+  it("send every page, and mark only the last as the last", () => {
     const flags = setMacroPages(7, new Uint8Array(100)).map((p) => [
       p.msg[1],
       p.msg[2],
       p.msg[4],
     ])
     expect(flags).toEqual([
-      [7, 0, 0],
-      [7, 1, 1],
+      [14, 0, 0],
+      [14, 1, 0],
+      [14, 2, 0],
+      [14, 3, 0],
+      [14, 4, 1],
     ])
   })
 })

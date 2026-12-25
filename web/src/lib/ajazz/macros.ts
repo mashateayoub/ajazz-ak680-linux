@@ -45,8 +45,11 @@ export const MacroPlay = {
 } as const
 export type MacroPlay = (typeof MacroPlay)[keyof typeof MacroPlay]
 
-/** Shared by all profiles. */
-export const MACRO_SLOTS = 50
+/**
+ * Shared by all profiles: 8 KB in slots of 256 bytes. The vendor's app offers
+ * 50, but behind these the keyboard keeps its custom pictures.
+ */
+export const MACRO_SLOTS = 32
 /** Limit of the vendor UI (four pages of 64 bytes can be read back). */
 export const MACRO_MAX_BYTES = 248
 export const MACRO_MAX_DELAY = 0xffff
