@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# Build and install ajazz-config, the web configurator (WebHID), per user.
+# Install ajazz-config, the web configurator (WebHID), per user.
 #
 # usage: ./install-web.sh [path/to/AJAZZ-installer.exe|.zip]
+#            build it from this checkout (needs Node.js and npm)
+#        ./install-web.sh --release [TAG] [path/to/AJAZZ-installer.exe|.zip]
+#            download a finished build (TAG is like v1.2.0; default: the latest); this
+#            script is all that is needed for it, no checkout and no Node.js
 #
 # The keyboard layout is generated from the official AJAZZ driver UI. It is
 # taken from the app installed by ./install.sh if present, otherwise from the
@@ -14,15 +18,39 @@ CONF="${XDG_CONFIG_HOME:-$HOME/.config}"
 PREFIX="$DATA/$APP_NAME"
 PORT=4791
 DEVICE_JSON="$HERE/web/src/lib/ajazz/devices/ak680max.json"
+RELEASES="${AJAZZ_CONFIG_RELEASES:-https://github.com/mashateayoub/ajazz-ak680-linux/releases}"
+ASSET="ajazz-config.tar.gz"
 
 say() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
-for c in python3 node npm; do command -v "$c" >/dev/null || die "missing $c"; done
-# Vite 8 needs Node ^20.19 or >=22.12
-node -e 'const [a,b]=process.versions.node.split(".").map(Number);
-  process.exit((a===20&&b>=19)||(a===22&&b>=12)||a>22?0:1)' ||
-    die "Node.js $(node --version) is too old: need 20.19+ or 22.12+ (e.g. via nvm)"
+release=""
+installer=""
+for arg in "$@"; do
+    case "$arg" in
+        --release) release="latest" ;;
+        --release=?*) release="${arg#--release=}" ;;
+        v[0-9]*)
+            [[ "$release" == latest && -z "$installer" ]] || die "a release tag goes right after --release: $arg"
+            release="$arg" ;;
+        -*) die "unknown option $arg (see the top of this script)" ;;
+        *) [[ -z "$installer" ]] || die "more than one installer given"; installer="$arg" ;;
+    esac
+done
+[[ -z "$release" || "$release" =~ ^[A-Za-z0-9._-]+$ ]] || die "bad release tag: $release"
+
+command -v python3 >/dev/null || die "missing python3"
+if [[ -n "$release" ]]; then
+    for c in curl tar sha256sum; do command -v "$c" >/dev/null || die "missing $c"; done
+else
+    for c in node npm; do
+        command -v "$c" >/dev/null || die "missing $c (or use --release to install a finished build)"
+    done
+    # Vite 8 needs Node ^20.19 or >=22.12
+    node -e 'const [a,b]=process.versions.node.split(".").map(Number);
+      process.exit((a===20&&b>=19)||(a===22&&b>=12)||a>22?0:1)' ||
+        die "Node.js $(node --version) is too old: need 20.19+ or 22.12+ (e.g. via nvm), or use --release"
+fi
 
 # Quote a path for a systemd unit line (systemd.syntax) / a .desktop Exec key.
 sd_quote() { local v="${1//\\/\\\\}"; v="${v//\"/\\\"}"; v="${v//%/%%}"; printf '"%s"' "$v"; }
@@ -31,23 +59,47 @@ desktop_quote() {
     v="\"$v\""; v="${v//\\/\\\\}"; printf '%s' "${v//%/%%}"
 }
 
-# 1. vendor UI bundle -> device description
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
+# 1. where the finished parts come from
+if [[ -n "$release" ]]; then
+    if [[ "$release" == latest ]]; then url="$RELEASES/latest/download"; else url="$RELEASES/download/$release"; fi
+    say "downloading $ASSET ($release)"
+    for f in "$ASSET" "$ASSET.sha256"; do
+        curl -fsSL --retry 2 -o "$WORK/$f" "$url/$f" || die "could not download $url/$f"
+    done
+    # only the hash is taken from the file, not the name it is for
+    read -r want _ < "$WORK/$ASSET.sha256" || true
+    [[ "$want" =~ ^[0-9a-f]{64}$ ]] || die "$ASSET.sha256 holds no SHA-256 hash"
+    echo "$want  $WORK/$ASSET" | sha256sum --check --quiet - >/dev/null 2>&1 ||
+        die "the download is damaged: its SHA-256 hash is wrong"
+    mkdir "$WORK/release"
+    tar -xzf "$WORK/$ASSET" -C "$WORK/release" --no-same-owner
+    SRC="$WORK/release/ajazz-config"
+    BUILD="$SRC/build"
+    [[ -f "$BUILD/index.html" ]] || die "the release holds no web app"
+    # served next to the app, which loads it when it starts
+    DEVICE_JSON="$BUILD/devices/ak680max.json"
+    SERVE="$SRC/serve.py" EXTRACT="$SRC/extract_layout.py" UDEV="$SRC/70-ajazz-rongyuan.rules"
+else
+    BUILD="$HERE/web/build"
+    SERVE="$HERE/web/serve.py" EXTRACT="$HERE/tools/extract_layout.py" UDEV="$HERE/udev/70-ajazz-rongyuan.rules"
+fi
+
+# 2. vendor UI bundle -> device description
 # An installer given on the command line wins; otherwise use the official UI
 # installed by ./install.sh.
 bundle=""
-if [[ -z "${1:-}" ]]; then
+if [[ -z "$installer" ]]; then
     for f in "$DATA"/ajazz-driver/electron/resources/app/dist/static/js/main_*.js; do
         [[ -f "$f" ]] && bundle="$f"
     done
 fi
-WORK=""
-cleanup() { if [[ -n "$WORK" ]]; then rm -rf "$WORK"; fi; }
-trap cleanup EXIT
 if [[ -z "$bundle" ]]; then
-    src="${1:-}"
+    src="$installer"
     [[ -n "$src" ]] || die "AJAZZ driver not installed; pass the AJAZZ installer (.exe or .zip)"
     for c in 7z unzip; do command -v "$c" >/dev/null || die "missing $c (sudo apt install p7zip-full unzip)"; done
-    WORK="$(mktemp -d)"
     if [[ "$src" == *.zip ]]; then
         unzip -q "$src" -d "$WORK/zip"
         src="$(find "$WORK/zip" -iname '*.exe' | head -n1)"
@@ -59,18 +111,22 @@ fi
 [[ -f "$bundle" ]] || die "could not find the AJAZZ UI bundle"
 say "generating keyboard layout from $(basename "$bundle")"
 mkdir -p "$(dirname "$DEVICE_JSON")"
-python3 -I "$HERE/tools/extract_layout.py" "$bundle" "$DEVICE_JSON"
+python3 -I "$EXTRACT" "$bundle" "$DEVICE_JSON"
 
-# 2. build
-say "building the web app (npm ci && npm run build)"
-(cd "$HERE/web" && npm ci --no-audit --no-fund && npm test && npm run build)
+# 3. build
+if [[ -z "$release" ]]; then
+    say "building the web app (npm ci && npm run build)"
+    (cd "$HERE/web" && npm ci --no-audit --no-fund && npm test && npm run build)
+fi
 
-# 3. install
+# 4. install
 say "installing to $PREFIX"
 rm -rf "$PREFIX.new"
 mkdir -p "$PREFIX.new"
-cp -a "$HERE/web/build" "$PREFIX.new/build"
-install -m 755 "$HERE/web/serve.py" "$PREFIX.new/serve.py"
+cp -a "$BUILD" "$PREFIX.new/build"
+# the launcher uses this time to keep Chrome from showing a cached older build
+touch "$PREFIX.new/build/index.html"
+install -m 755 "$SERVE" "$PREFIX.new/serve.py"
 rm -rf "$PREFIX"
 mv "$PREFIX.new" "$PREFIX"
 
@@ -121,7 +177,7 @@ EOF
 # The browser needs read/write access to the keyboard's hidraw nodes.
 if ! grep -rqsi '3151' /etc/udev/rules.d /usr/lib/udev/rules.d /lib/udev/rules.d 2>/dev/null; then
     say "installing udev rule for VID 0x3151 (needs sudo)"
-    sudo install -m 644 "$HERE/udev/70-ajazz-rongyuan.rules" /etc/udev/rules.d/
+    sudo install -m 644 "$UDEV" /etc/udev/rules.d/
     sudo udevadm control --reload-rules
     sudo udevadm trigger --subsystem-match=hidraw
 else

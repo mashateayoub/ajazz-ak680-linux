@@ -431,7 +431,7 @@ export async function connect(
   }
   if (knownKeyboards.length === 0) {
     throw new Error(
-      "No keyboard description was built in (run tools/extract_layout.py).",
+      "The keyboard's layout is missing. Run install-web.sh again.",
     )
   }
   let hid =
