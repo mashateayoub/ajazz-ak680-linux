@@ -120,7 +120,7 @@ export function describeTravel(
   return lines
 }
 
-const PRESET_NAMES: Record<MagnetismMode["preset"], string> = {
+export const PRESET_NAMES: Record<MagnetismMode["preset"], string> = {
   comfort: "Comfort",
   sensitive: "Sensitive",
   gaming: "Gaming",

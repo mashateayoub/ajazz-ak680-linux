@@ -17,10 +17,12 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import { RAPID_TRIGGER } from "$lib/ajazz/protocol"
   import DistanceSlider from "$lib/components/distance-slider.svelte"
   import FixedScrollArea from "$lib/components/fixed-scroll-area.svelte"
+  import { Button } from "$lib/components/ui/button"
   import { Switch } from "$lib/components/ui/switch"
   import { mmToUnits } from "$lib/distance"
   import { keyboardContext } from "$lib/keyboard"
   import { performanceStateContext } from "../context.svelte"
+  import { PRESET_NAMES } from "../queries/changes"
   import { travelQueryContext } from "../queries/travel-query.svelte"
   import TravelScope from "./travel-scope.svelte"
 
@@ -30,6 +32,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
   const travelQuery = travelQueryContext.get()
   const { current: travel } = $derived(travelQuery.travel)
+  const { current: mode } = $derived(travelQuery.mode)
 
   const selected = $derived([...keys])
   const first = $derived(
@@ -54,6 +57,22 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 >
   <TravelScope />
   <FixedScrollArea class="flex flex-col gap-5 pr-3">
+    {#if mode && mode.preset !== "custom"}
+      <div
+        class="flex items-center gap-3 rounded-lg border border-release/50 bg-release/10 p-3 text-xs"
+        role="status"
+      >
+        <p class="flex-1">
+          The <b>{PRESET_NAMES[mode.preset]}</b> preset sets the travel of every key.
+          The values below are used only with the Custom preset.
+        </p>
+        <Button
+          onclick={() => travelQuery.setMode({ ...mode, preset: "custom" })}
+          size="sm"
+          variant="outline">Use Custom</Button
+        >
+      </div>
+    {/if}
     <!-- Rapid Trigger: the headline switch -->
     <label
       class="group flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors {rtEnabled

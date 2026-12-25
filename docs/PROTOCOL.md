@@ -201,10 +201,21 @@ checksum unless noted; byte 0 is the command, `SET` = n, `GET` = n | 0x80.
 | sleep | 17 / 145 | u16 LE seconds at bytes 8, 10, 12, 14: BT, 2.4 GHz, BT deep, 2.4 GHz deep (0 = never) |
 | live travel push | 27 | `[27, on]`; reports arrive as vendor events (see above) |
 | calibration | 28, 30 | rest: `[28,1]`, 2 s, `[28,0]`; full travel: `[30,1]`, press every key, `[30,0]` |
-| magnetism preset | 29 / 157 | `[29, preset (comfort, sensitive, gaming, custom), keyboardDisable, gamepadEnable]` |
+| magnetism preset | 29 / 157 | `[29, preset (comfort, sensitive, gaming, custom), keyboardDisable, gamepadEnable]`; per-key travel is used in `custom` (the official UI switches to it when its travel page opens). The last two are not for this keyboard, see below |
 | per-key arrays | 101 / 229 | see below |
 | battery | dongle `[F7]` | `r[1]` % (the vendor UI uses this; command 130 always answers 100 on this keyboard) |
 | version | – / 143 | the `[0x8F]` reply; `u16_le(r[7..8])` |
+
+**No gamepad mode on the AK680 MAX.** Other keyboards with this firmware family
+can act as a controller (`gamepadEnable`, key mode 6, keycodes of type 21).
+The official UI offers none of it for this one (the device's `otherSetting` has
+no `gmaepad` entry).  The dongle's (3151:5026) USB descriptors contain no
+gamepad or joystick collection, and on a cable (3151:502F) Linux registers the
+same input devices as for the dongle: keyboard, mouse, consumer, system control
+and the vendor collection.  Not tried: whether setting `gamepadEnable` makes the
+keyboard come back with other descriptors.  The web app has no gamepad settings.
+`keyboardDisable` belongs to the same feature: it
+stops normal key output and is never set by the app.
 
 Keycodes are 4 bytes `[type, b1, b2, b3]`: type 0 keyboard (`b2` = HID
 usage, modifiers as usages 0xE0..0xE7), 1 mouse (`b2` = 240 + button),

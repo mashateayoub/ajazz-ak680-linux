@@ -23,6 +23,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     displayLayoutContext,
     performanceStateContext,
   } from "../context.svelte"
+  import { PRESET_NAMES } from "../queries/changes"
   import { travelQueryContext } from "../queries/travel-query.svelte"
 
   const performanceState = performanceStateContext.get()
@@ -34,11 +35,11 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   const travelQuery = travelQueryContext.get()
   const { current: mode } = $derived(travelQuery.mode)
 
-  const PRESETS: { value: MagnetismPreset; label: string }[] = [
-    { value: "comfort", label: "Comfort" },
-    { value: "sensitive", label: "Sensitive" },
-    { value: "gaming", label: "Gaming" },
-    { value: "custom", label: "Custom" },
+  const PRESETS: { value: MagnetismPreset; hint: string }[] = [
+    { value: "comfort", hint: "built in" },
+    { value: "sensitive", hint: "built in" },
+    { value: "gaming", hint: "built in" },
+    { value: "custom", hint: "your per-key values" },
   ]
 </script>
 
@@ -78,11 +79,16 @@ this program. If not, see <https://www.gnu.org/licenses/>.
       type="single"
     >
       <Select.Trigger class="w-32" size="sm">
-        {PRESETS.find((p) => p.value === mode?.preset)?.label ?? "…"}
+        {mode ? PRESET_NAMES[mode.preset] : "…"}
       </Select.Trigger>
-      <Select.Content>
+      <Select.Content class="min-w-64">
         {#each PRESETS as p (p.value)}
-          <Select.Item value={p.value}>{p.label}</Select.Item>
+          <Select.Item label={PRESET_NAMES[p.value]} value={p.value}>
+            <span class="flex w-full items-baseline justify-between gap-4">
+              {PRESET_NAMES[p.value]}
+              <span class="text-xs text-muted-foreground">{p.hint}</span>
+            </span>
+          </Select.Item>
         {/each}
       </Select.Content>
     </Select.Root>
