@@ -231,6 +231,9 @@ old value (measured 2026-12-25).  Wait until the profile read, which echoes its
 header, is answered; a keymap read can echo its header and still carry the old
 keycode.
 
+Leave 20 ms or more between writes: of four keymap writes sent back to back the
+last two were dropped, although each was acknowledged.
+
 About 1 % of the reads are answered with 64 zeros even without a write before
 them (5 of 600 on 2026-12-25).  A reply without a header that is all zeros has
 to be read again before it is believed.
