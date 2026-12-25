@@ -82,6 +82,9 @@ export class SettingsQuery {
           normalizeLighting(
             mergeLighting(base, fresh, normalizeLighting(next)),
           ),
+        // an edit the keyboard's new effect can't use stays in the draft, for
+        // when the effect changes again
+        mergeDraft: mergeLighting,
         write: async (base, next) => {
           // the profile these edits belong to, before anything is awaited
           const profile = this.#profile
@@ -152,7 +155,15 @@ export class SettingsQuery {
       return this.lighting.error === undefined
     }
     if (!this.lightingReady) return false
-    return this.stagedLighting.syncProfile(() => this.#keyboard.getLighting())
+    const { dirty } = this.stagedLighting
+    const done = await this.stagedLighting.syncProfile(() =>
+      this.#keyboard.getLighting(),
+    )
+    if (dirty && this.stagedLighting.base && !this.stagedLighting.dirty)
+      toast.info(
+        "The effect set on the keyboard can't use your unapplied lighting change.",
+      )
+    return done
   }
 
   /** Same for the sleep times and for OS mode, Fn layer, anti-mistouch. */
