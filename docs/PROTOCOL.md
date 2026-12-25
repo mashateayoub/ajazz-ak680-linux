@@ -293,12 +293,20 @@ byte 0, without a header.
 
 ### Macros
 
-50 slots, shared by all profiles.  A key plays slot `n` with the keycode
+8 KB in 32 slots of 256 bytes, shared by all profiles (the vendor UI offers 50
+macros, but the memory behind the 32nd holds the custom pictures: `[139, 32, …]`
+reads those).  A key plays slot `n` with the keycode
 `[9, play, n, 0]`; `play` is 0 = as often as the macro says, 1 = until the key
 is pressed again, 2 = while it is held.
 
-A macro is read in pages of 64 raw bytes (no header, up to four pages) and
-written in pages of 56.  The buffer starts with the repeat count (u16 LE),
+A macro is read in pages of 64 raw bytes (no header, four pages; page 4 is the
+start of the next slot) and written in pages of 56.  Reads and writes count
+differently: `[139, n]` reads at `n * 256`, `[11, n]` stores 256 bytes at
+`n * 128`, and only if `n` is even, so slot `n` is written as `2 * n`.  The
+keyboard collects the pages in a buffer and stores it with the last one; send
+all five, or what is left of the macro written before is stored too.  Never
+write `n >= 64`, that is picture memory.  (Checked on the keyboard, firmware
+0x0315.  The vendor UI writes its macros 0, 1, 2, … as 0, 1, 2, …)  The buffer starts with the repeat count (u16 LE),
 followed by the events and four zero bytes:
 
 | event | bytes |
@@ -310,8 +318,8 @@ followed by the events and four zero bytes:
 
 Bit 7 of the flags means "pressed"; the low 7 bits are the pause after the
 event in ms.  If they are 0, the pause follows as u16 LE.  The vendor UI stops
-at 248 bytes.  A slot that was never written reads as `FF` only.  From the
-vendor code; not all of it was tried on the keyboard.
+at 248 bytes.  A slot that was never written reads as `FF` only.  The event
+format is from the vendor code; not all of it was tried on the keyboard.
 
 Verified read-only on the AK680 MAX over the dongle (2026-12-08): device id
 2343, firmware 0x0315, profile, battery (dongle `[F7]`, 51 % on 2026-12-09), options, lighting (custom picture 1:
