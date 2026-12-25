@@ -146,6 +146,22 @@ export class TravelQuery {
     )
   }
 
+  /**
+   * Show a preset or travel values changed on the keyboard itself, keeping
+   * unapplied edits. False if it has to be tried again later.
+   */
+  async sync(): Promise<boolean> {
+    const loaded = (p: number | null) => p === this.#profile
+    if (!loaded(this.#modeProfile) || !loaded(this.#travelProfile)) return false
+    const mode = await this.stagedMode.syncProfile(() =>
+      this.#keyboard.getMagnetismMode(),
+    )
+    const travel = await this.stagedTravel.syncProfile(() =>
+      this.#keyboard.getTravel(),
+    )
+    return mode && travel
+  }
+
   setRapidTrigger(keys: number[], enabled: boolean) {
     if (keys.length === 0 || !this.#ready("keys") || !this.#exclusive("keys"))
       return

@@ -236,22 +236,23 @@ export class Staged<T> {
    * Take over what was changed on the keyboard itself (`read` returns it, or
    * undefined if it can't be used). Unlike `refresh` this never blocks an
    * edit, so it can run in the background: edits, also those made while
-   * reading, stay on top of the values read.
+   * reading, stay on top of the values read. False if it could not be done
+   * now (being loaded, written or held).
    */
-  sync(read: () => Promise<T | undefined>): Promise<void> {
+  sync(read: () => Promise<T | undefined>): Promise<boolean> {
     return this.#serial(async () => {
-      if (!this.#syncable()) return
+      if (!this.#syncable()) return false
       const generation = this.#generation
       const profile = this.profiles?.app()
       const fresh = await read()
+      if (fresh === undefined) return true
+      // the values belong to a profile that is no longer shown
       if (
-        fresh === undefined ||
-        !this.#syncable() ||
-        // the values belong to a profile that is no longer shown
         generation !== this.#generation ||
-        profile !== this.profiles?.app()
+        (this.options.perProfile && profile !== this.profiles?.app())
       )
-        return
+        return true
+      if (!this.#syncable()) return false
       const { base } = this
       const shown = this.resource.current as T
       const next =
@@ -265,6 +266,20 @@ export class Staged<T> {
       if (!sameValue(next, shown)) this.resource.mutate(next)
       if (base !== undefined)
         this.base = sameValue(fresh, next) ? undefined : fresh
+      return true
+    })
+  }
+
+  /**
+   * `sync` for a setting of the active profile: values that differ are used
+   * only if the keyboard is still on the profile shown.
+   */
+  syncProfile(read: () => Promise<T>): Promise<boolean> {
+    return this.sync(async () => {
+      const profile = this.profiles?.app()
+      const fresh = await read()
+      if (sameValue(fresh, this.base ?? this.resource.current)) return undefined
+      return (await this.profiles?.keyboard()) === profile ? fresh : undefined
     })
   }
 
