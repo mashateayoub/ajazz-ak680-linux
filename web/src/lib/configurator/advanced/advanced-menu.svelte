@@ -13,10 +13,18 @@ You should have received a copy of the GNU General Public License along with
 this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <script lang="ts">
-  import { MOD_TAP_TIME, type AdvancedKey } from "$lib/ajazz/advanced"
+  import {
+    DKS_BINDINGS,
+    DKS_START,
+    DksAction,
+    MOD_TAP_TIME,
+    type AdvancedKey,
+    type DksBinding,
+  } from "$lib/ajazz/advanced"
   import { Keycode } from "$lib/ajazz/keycodes"
-  import { KeyMode } from "$lib/ajazz/protocol"
+  import { KC_NONE } from "$lib/ajazz/protocol"
   import CommitSlider from "$lib/components/commit-slider.svelte"
+  import DistanceSlider from "$lib/components/distance-slider.svelte"
   import FixedScrollArea from "$lib/components/fixed-scroll-area.svelte"
   import KeycodeAccordion from "$lib/components/keycode-accordion.svelte"
   import { KeycodeButton } from "$lib/components/keycode-button"
@@ -26,6 +34,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import { advancedStateContext, type AdvancedSlot } from "../context.svelte"
   import { describeAdvancedKey, snapPartner } from "../queries/advanced-changes"
   import { advancedQueryContext } from "../queries/advanced-query.svelte"
+  import DksEditor from "./dks-editor.svelte"
 
   const query = advancedQueryContext.get()
   const state = advancedStateContext.get()
@@ -34,7 +43,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   const key = $derived(state.key)
   const current = $derived(key === null ? null : (all?.[key] ?? null))
 
-  type Type = "normal" | "snap" | "modTap" | "toggle"
+  type Type = "normal" | "snap" | "modTap" | "toggle" | "dks"
   const TYPES: { type: Type; name: string; text: string }[] = [
     { type: "normal", name: "Normal", text: "Types what Remap says." },
     {
@@ -51,6 +60,11 @@ this program. If not, see <https://www.gnu.org/licenses/>.
       type: "toggle",
       name: "Toggle",
       text: "Press to start, press again to stop.",
+    },
+    {
+      type: "dks",
+      name: "Dynamic Keystroke",
+      text: "Up to four keys in one stroke, on the way down and up.",
     },
   ]
   /** Snap Tap is chosen but its other key isn't yet */
@@ -81,6 +95,22 @@ this program. If not, see <https://www.gnu.org/licenses/>.
       case "toggle":
         if (query.set(key, { type, keycode: ownKeycode(key), repeat: false }))
           state.slot = "keycode"
+        return
+      case "dks": {
+        // starts out as a normal key: held while it is below the start depth
+        const own: DksBinding = {
+          keycode: ownKeycode(key),
+          stages: [DksAction.HOLD_ON, DksAction.HOLD_ON, DksAction.HOLD, 0],
+        }
+        const empty = (): DksBinding => ({
+          keycode: KC_NONE,
+          stages: [0, 0, 0, 0],
+        })
+        const bindings = [own]
+        while (bindings.length < DKS_BINDINGS) bindings.push(empty())
+        if (query.set(key, { type, start: DKS_START.default, bindings }))
+          state.slot = 1
+      }
     }
   }
 
@@ -88,6 +118,8 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   function ownKeycode(k: number) {
     if (current?.type === "modTap") return current.tap
     if (current?.type === "toggle") return current.keycode
+    if (current?.type === "dks" && current.bindings[0].keycode !== KC_NONE)
+      return current.bindings[0].keycode
     return query.binding(k)
   }
 
@@ -99,6 +131,23 @@ this program. If not, see <https://www.gnu.org/licenses/>.
       if (state.slot === "hold") edit({ ...current, hold: keycode })
     } else if (current?.type === "toggle" && state.slot === "keycode")
       edit({ ...current, keycode })
+    else if (current?.type === "dks" && typeof state.slot === "number") {
+      const { slot } = state
+      edit({
+        ...current,
+        bindings: current.bindings.map((b, i) =>
+          i !== slot
+            ? b
+            : {
+                keycode,
+                // a new key does something right away: a tap at the start
+                stages: b.stages.some((s) => s !== DksAction.NONE)
+                  ? b.stages
+                  : [DksAction.TAP, 0, 0, 0],
+              },
+        ),
+      })
+    }
   }
 
   /** Every binding once: a Snap Tap pair is one entry. */
@@ -114,19 +163,24 @@ this program. If not, see <https://www.gnu.org/licenses/>.
             partner !== null
               ? `${query.name(k)} + ${query.name(partner)}`
               : query.name(k),
-          text: partner !== null ? "Snap Tap" : describe(a),
+          text: partner !== null ? "Snap Tap" : summary(a),
         },
       ]
     }),
   )
+  const summary = (a: AdvancedKey) =>
+    a.type === "dks"
+      ? `Dynamic Keystroke: ${a.bindings
+          .filter((b) => b.keycode !== KC_NONE)
+          .map((b) => getKeycodeMetadata(b.keycode).name)
+          .join(", ")}`
+      : describe(a)
   const describe = (a: AdvancedKey) =>
-    a.type === "other" && a.mode === KeyMode.DKS
-      ? "Dynamic Keystroke"
-      : describeAdvancedKey(
-          a,
-          (k) => query.name(k),
-          (c) => getKeycodeMetadata(c).name,
-        )
+    describeAdvancedKey(
+      a,
+      (k) => query.name(k),
+      (c) => getKeycodeMetadata(c).name,
+    )
 </script>
 
 {#snippet heading(text: string)}
@@ -213,16 +267,22 @@ this program. If not, see <https://www.gnu.org/licenses/>.
         <span class="text-2xl font-semibold">{query.name(key)}</span>
         {#if current}
           <span class="text-right text-xs text-muted-foreground"
-            >{describe(current)}</span
+            >{summary(current)}</span
           >
         {/if}
       </div>
-      <div class="grid grid-cols-2 gap-2" role="group" aria-label="Function">
+      <div
+        class={current ? "flex flex-wrap gap-1.5" : "grid grid-cols-2 gap-2"}
+        role="group"
+        aria-label="Function"
+      >
         {#each TYPES as t (t.type)}
           <button
             aria-pressed={shownType === t.type}
-            class="grid content-start gap-0.5 rounded-lg border p-3 text-left transition-colors {shownType ===
-            t.type
+            title={t.text}
+            class="grid content-start gap-0.5 rounded-lg border {current
+              ? 'px-2.5 py-1.5'
+              : 'p-3'} text-left transition-colors {shownType === t.type
               ? 'border-signal/60 bg-signal/10'
               : 'bg-card/60 hover:border-signal/40'}"
             onclick={() => choose(t.type)}
@@ -231,7 +291,9 @@ this program. If not, see <https://www.gnu.org/licenses/>.
               class="font-display text-xs font-semibold tracking-[0.12em] uppercase"
               >{t.name}</span
             >
-            <span class="text-xs text-muted-foreground">{t.text}</span>
+            {#if !current}<span class="text-xs text-muted-foreground"
+                >{t.text}</span
+              >{/if}
           </button>
         {/each}
       </div>
@@ -293,6 +355,23 @@ this program. If not, see <https://www.gnu.org/licenses/>.
             >
           {/each}
         </div>
+      {:else if current?.type === "dks"}
+        <DksEditor
+          bindings={current.bindings}
+          bind:slot={state.slot}
+          onChange={(bindings) => edit({ ...current, bindings })}
+        />
+        <DistanceSlider
+          accent="var(--signal)"
+          bind:committed={
+            () => current.start, (start) => edit({ ...current, start })
+          }
+          description="Depth of the first stage, and of the last on the way up."
+          max={DKS_START.max}
+          min={DKS_START.min}
+          step={DKS_START.step}
+          title="Start depth"
+        />
       {:else if current?.type === "other"}
         <p class="text-muted-foreground">
           This function was set in the official app and can only be edited
@@ -308,7 +387,8 @@ this program. If not, see <https://www.gnu.org/licenses/>.
       <KeycodeAccordion onKeycodeSelected={pick} />
     {:else}
       <p class="text-muted-foreground">
-        For a Mod-Tap or Toggle key, choose here what it types.
+        For a Mod-Tap, Toggle or Dynamic Keystroke key, choose here what it
+        types.
       </p>
     {/if}
   </FixedScrollArea>

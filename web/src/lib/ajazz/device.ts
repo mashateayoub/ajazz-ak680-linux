@@ -370,6 +370,7 @@ export class AjazzDevice {
       await this.ensureProfile(l, profile)
       const modes = await this.readArray(P.Sub.KEY_MODE, l)
       const out: AdvancedKeys = new Array(P.MATRIX_SIZE).fill(null)
+      let starts: number[] | undefined
       for (const key of keys)
         out[key] = await decodeAdvancedKey(modes[key], {
           keycode: async (subLayer) =>
@@ -377,6 +378,8 @@ export class AjazzDevice {
               await this.q(P.getKeymapKey(profile, subLayer, key), l),
             ),
           param: (sub) => this.q(P.getKeyParam(sub, key), l),
+          start: async () =>
+            (starts ??= await this.readArray(P.Sub.DKS_START, l))[key],
         })
       await this.ensureProfile(l, profile)
       return out
@@ -420,6 +423,19 @@ export class AjazzDevice {
           await this.w(P.setKey(profile, subLayer, key, keycode), l)
         for (const [sub, data] of params)
           await this.w(P.setKeyParam(sub, key, data), l)
+      }
+      const dks = encoded.filter((e) => e.start !== undefined)
+      if (dks.length > 0) {
+        // the official app sends this one key at a time as well, but the
+        // AK680 MAX only stores it as an array
+        const starts = await this.readArray(P.Sub.DKS_START, l)
+        for (const { key, start } of dks) starts[key] = start!
+        const pages = P.pagesFor(
+          P.Sub.DKS_START,
+          dks.map((e) => e.key),
+        )
+        for (const p of P.setArrayPages(P.Sub.DKS_START, starts, pages))
+          await this.w(p, l)
       }
       const next = [...modes]
       for (const { key, mode } of encoded)

@@ -14,7 +14,6 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <script lang="ts">
   import type { AdvancedKey } from "$lib/ajazz/advanced"
-  import { KeyMode } from "$lib/ajazz/protocol"
   import * as KeyButton from "$lib/components/key-button"
   import { KeyboardEditorKeyboard } from "$lib/components/keyboard-editor"
   import { advancedStateContext } from "../context.svelte"
@@ -31,8 +30,10 @@ this program. If not, see <https://www.gnu.org/licenses/>.
         return "MOD-TAP"
       case "toggle":
         return "TOGGLE"
+      case "dks":
+        return "DKS"
       case "other":
-        return a.mode === KeyMode.DKS ? "DKS" : `MODE ${a.mode}`
+        return `MODE ${a.mode}`
     }
   }
 

@@ -34,8 +34,61 @@ export type AdvancedKey =
   | { type: "modTap"; tap: Keycode; hold: Keycode; time: number }
   /** Press to start, press again to stop: held down, or typed repeatedly. */
   | { type: "toggle"; keycode: Keycode; repeat: boolean }
+  /** Dynamic Keystroke: up to four keys, each at its own stages of the stroke. */
+  | { type: "dks"; start: number; bindings: DksBinding[] }
   /** A mode this app only shows (made in the official app). */
   | { type: "other"; mode: number }
+
+/**
+ * What a DKS binding does at each stage of the stroke: the key passes the
+ * start depth, bottoms out, leaves the bottom, passes the start depth again.
+ */
+export type DksStages = [number, number, number, number]
+export type DksBinding = { keycode: Keycode; stages: DksStages }
+
+/** Values of a stage, 2 bits each in one flags byte per binding. */
+export const DksAction = {
+  NONE: 0,
+  /** press and release at once */
+  TAP: 1,
+  /** hold until the next stage */
+  HOLD: 2,
+  /** hold beyond the next stage, which says how much further */
+  HOLD_ON: 3,
+} as const
+
+export const DKS_BINDINGS = 4
+export const DKS_STAGES = 4
+/** Start depth in 0.01 mm: the range and default of the vendor UI. */
+export const DKS_START = { min: 50, max: 250, step: 1, default: 70 }
+
+export const packStages = (s: readonly number[]) =>
+  s.reduce((byte, v, i) => byte | ((v & 3) << (2 * i)), 0)
+export const unpackStages = (byte: number) =>
+  [0, 1, 2, 3].map((i) => (byte >> (2 * i)) & 3) as DksStages
+
+/** The key is held from stage `i` to the next one. */
+export const holdsAfter = (s: DksStages, i: number) =>
+  i >= 0 && i < DKS_STAGES - 1 && s[i] >= DksAction.HOLD
+
+/** Hold, or no longer hold, between stage `i` and the next one. */
+export function toggleHold(s: DksStages, i: number): DksStages {
+  const out: DksStages = [...s]
+  const on = !holdsAfter(s, i)
+  if (on) out[i] = holdsAfter(s, i + 1) ? DksAction.HOLD_ON : DksAction.HOLD
+  else out[i] = DksAction.NONE
+  // a hold that ran into this one now goes through, or ends here
+  if (holdsAfter(s, i - 1)) out[i - 1] = on ? DksAction.HOLD_ON : DksAction.HOLD
+  return out
+}
+
+/** Tap at stage `i`, or not. No effect where a hold starts. */
+export function toggleTap(s: DksStages, i: number): DksStages {
+  if (holdsAfter(s, i)) return s
+  const out: DksStages = [...s]
+  out[i] = s[i] === DksAction.TAP ? DksAction.NONE : DksAction.TAP
+  return out
+}
 
 /** One entry per matrix slot; null = a normal key. */
 export type AdvancedKeys = (AdvancedKey | null)[]
@@ -54,6 +107,8 @@ export const usesSubLayers = (mode: number) =>
 export type AdvancedKeyReader = {
   keycode: (subLayer: number) => Promise<Keycode>
   param: (sub: number) => Promise<Uint8Array>
+  /** start depth of a DKS key, 0.01 mm */
+  start: () => Promise<number>
 }
 
 export async function decodeAdvancedKey(
@@ -80,6 +135,17 @@ export async function decodeAdvancedKey(
         keycode: await read.keycode(0),
         repeat: base === KeyMode.TGL_DOTS,
       }
+    case KeyMode.DKS: {
+      const start = await read.start()
+      const flags = await read.param(Sub.DKS_FLAGS)
+      const bindings: DksBinding[] = []
+      for (let i = 0; i < DKS_BINDINGS; i++)
+        bindings.push({
+          keycode: await read.keycode(i),
+          stages: unpackStages(flags[i]),
+        })
+      return { type: "dks", start, bindings }
+    }
     default:
       return { type: "other", mode: base }
   }
@@ -92,6 +158,8 @@ export type EncodedAdvancedKey = {
   keycodes?: Keycode[]
   /** [sub, data] per-key parameters */
   params: [sub: number, data: number[]][]
+  /** start depth of a DKS key, 0.01 mm */
+  start?: number
 }
 
 /**
@@ -130,6 +198,25 @@ export function encodeAdvancedKey(
         keycodes: layers(next.keycode),
         params: [],
       }
+    case "dks": {
+      const { start, bindings } = next
+      if (!Number.isInteger(start) || start < 0 || start > 0xffff)
+        throw new RangeError("DKS start depth")
+      if (bindings.length > DKS_BINDINGS) throw new RangeError("DKS bindings")
+      return {
+        mode: KeyMode.DKS,
+        start,
+        keycodes: layers(...bindings.map((b) => b.keycode)),
+        params: [
+          [
+            Sub.DKS_FLAGS,
+            Array.from({ length: DKS_BINDINGS }, (_, i) =>
+              packStages(bindings[i]?.stages ?? []),
+            ),
+          ],
+        ],
+      }
+    }
     case "other":
       throw new Error("this key mode can only be made in the official app")
   }
