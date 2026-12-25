@@ -328,6 +328,17 @@ event in ms.  If they are 0, the pause follows as u16 LE.  The vendor UI stops
 at 248 bytes.  A slot that was never written reads as `FF` only.  The event
 format is from the vendor code; not all of it was tried on the keyboard.
 
+**One program at a time.** The dongle has one reply buffer.  If two programs
+talk to it at once, each gets some of the other's replies.
+
+**Lighting is shared by all profiles** (checked: a brightness set on profile 4
+is read on profile 2), unlike the travel arrays and keymaps.
+
+**Busy after writes.** After a write to 101 (travel arrays, key parameters) the
+keyboard is busy for about 200 ms.  It confirms other writes meanwhile but drops
+them.  A profile read is answered only when it is done, so ask for that before
+the next write.
+
 Verified read-only on the AK680 MAX over the dongle (2026-12-08): device id
 2343, firmware 0x0315, profile, battery (dongle `[F7]`, 51 % on 2026-12-09), options, lighting (custom picture 1:
 `87 0d 04 04 00 00 c8 c8`), sleep times, single-key keymap
