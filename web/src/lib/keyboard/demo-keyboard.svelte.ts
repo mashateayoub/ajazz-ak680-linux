@@ -51,11 +51,6 @@ export class DemoKeyboard implements Keyboard {
   #fn: P.Keycode[] = new Array(P.MATRIX_SIZE).fill(P.KC_NONE)
   #travel: KeyTravel[][]
   #advanced: AdvancedKeys[]
-  #mode: P.MagnetismMode = {
-    preset: "custom",
-    keyboardDisabled: false,
-    gamepadEnabled: false,
-  }
   #lighting: P.Lighting[] = [...Array(P.NUM_PROFILES)].map(() => ({
     mode: 1,
     brightness: 3,
@@ -228,13 +223,6 @@ export class DemoKeyboard implements Keyboard {
       }
       this.#setAdvanced(profile, key, next)
     }
-  }
-  async getMagnetismMode() {
-    return { ...this.#mode }
-  }
-  async setMagnetismMode(mode: P.MagnetismMode, profile?: number) {
-    this.#ensure(profile)
-    this.#mode = { ...mode }
   }
   /** A strafing player: W held with Rapid Trigger jitter, A/D tapped in turn. */
   #depths() {

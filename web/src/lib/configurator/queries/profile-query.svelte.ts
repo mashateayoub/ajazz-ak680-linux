@@ -168,7 +168,6 @@ export class ProfileQuery {
       this.profile,
       this.#keymapQuery.keymap,
       this.#travelQuery.travel,
-      this.#travelQuery.mode,
       this.#advancedQuery.keys,
       ...(this.#macroQuery.wanted ? [this.#macroQuery.macros] : []),
       this.#settingsQuery.lighting,
