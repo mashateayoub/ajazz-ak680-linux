@@ -72,7 +72,10 @@ class FakeKeyboard implements Link {
     if (m[0] === CMD.GET_PROFILE) r.set([m[0], this.profile])
     else if (m[0] === CMD.GET_KEYMATRIX) {
       r.set(m)
-      r.set(unpackKeycode(this.keymap[`${m[1]}:${m[2]}`] ?? KC_NONE), 8)
+      r.set(
+        unpackKeycode(this.keymap[`${m[1] * 4 + m[4]}:${m[2]}`] ?? KC_NONE),
+        8,
+      )
     } else if (m[2] === 0) r.set(this.params[`${m[1]}:${m[3]}`] ?? [])
     else r.set(this.modes.slice(m[3] * 64, m[3] * 64 + 64))
     return r

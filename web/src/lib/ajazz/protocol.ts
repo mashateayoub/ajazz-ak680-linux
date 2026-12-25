@@ -200,16 +200,17 @@ export const setProfile = (profile: number) => bit7([CMD.SET_PROFILE, profile])
 
 export const factoryReset = () => bit7([CMD.RESET])
 
-/** Keymap slot: 4 per profile; sub-layer 0 is the normal layer, 1..3 hold DKS/MT/TGL bindings. */
-export const keymapSlot = (profile: number, subLayer = 0) =>
-  profile * SUB_LAYERS + subLayer
-
 /**
- * Read one key: [138, slot, index] -> keycode at reply bytes 8..11.
- * (Verified on the AK680 MAX: one key per request, the reply echoes the header.)
+ * Read one key: [138, profile, index, 0, subLayer] -> keycode at reply bytes
+ * 8..11, after an echo of the header. Sub-layer 0 is the normal layer, 1..3
+ * hold extra keycodes of DKS/MT/TGL keys. (Verified on the AK680 MAX. The
+ * vendor UI reads whole pages: [138, profile, 255, page, subLayer].)
  */
-export const getKeymapKey = (slot: number, index: number) =>
-  echoed([CMD.GET_KEYMATRIX, slot, index])
+export const getKeymapKey = (
+  profile: number,
+  subLayer: number,
+  index: number,
+) => echoed([CMD.GET_KEYMATRIX, profile, index, 0, subLayer])
 
 /** Keycode in a single-key reply (keymap and Fn layer). */
 export const decodeKeyReply = (r: Uint8Array): Keycode => packKeycode(r, 8)
