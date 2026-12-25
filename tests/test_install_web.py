@@ -15,7 +15,7 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TOOLS = """bash python3 env curl tar gzip sha256sum mktemp mkdir rm cp mv touch
-install cat chmod dirname basename grep stat find sed""".split()
+install cat chmod dirname basename grep stat find sed head""".split()
 
 
 class InstallRelease(unittest.TestCase):
@@ -110,6 +110,47 @@ class InstallRelease(unittest.TestCase):
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("SHA-256", res.stderr)
         self.assertEqual((self.app / "build/index.html").read_text(), "the app")
+
+    def test_installer_from_downloads(self):
+        shutil.rmtree(self.home / ".local/share/ajazz-driver")
+        self.release("latest/download")
+        # asked for before anything is downloaded
+        res = self.run_script("--release")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("ak680-max-wireless-driver", res.stderr)
+        self.assertNotIn("downloading", res.stdout)
+
+        downloads = self.home / "Downloads/Compressed"
+        downloads.mkdir(parents=True)
+        (downloads / "AJAZZ_AK680_MAX__8_1K_drive.exe").write_text("another model")
+        self.assertNotEqual(self.run_script("--release").returncode, 0)
+        (downloads / "AJAZZ_AK680MAX(8+8K) drive.exe").write_text("vendor")
+        seven = self.bin / "7z"
+        seven.write_text(
+            """#!/bin/sh
+out="${3#-o}"
+case "$out" in
+    */nsis) mkdir -p "$out"; cp "$4" "$out/app-64.7z" ;;
+    *) js="$out/resources/app/dist/static/js"; mkdir -p "$js"; cp "$4" "$js/main_2.js" ;;
+esac
+""")
+        seven.chmod(0o755)
+        res = self.run_script("--release")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(
+            (self.app / "build/devices/ak680max.json").read_text(), '{"from": "vendor"}')
+
+    def test_uninstall(self):
+        self.release("latest/download")
+        self.assertEqual(self.run_script("--release").returncode, 0)
+        self.assertNotEqual(self.run_script("--uninstall", "now").returncode, 0)
+        self.assertTrue(self.app.exists())
+        res = self.run_script("--uninstall")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        left = [p for p in self.home.rglob("*ajazz-config*")]
+        self.assertEqual(left, [])
+        self.assertTrue((self.home / ".local/share/ajazz-driver").exists())
+        self.assertIn("disable --now ajazz-config.service", self.log.read_text())
 
     def test_refuses_what_it_cannot_do(self):
         for args, message in (

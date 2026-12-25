@@ -14,6 +14,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: The tag must be the app's version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: test "$TAG" = "v$(jq -r .version web/package.json)"
       - uses: actions/setup-node@v4
         with:
           node-version: 20

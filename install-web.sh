@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # Install ajazz-config, the web configurator (WebHID), per user.
 #
-# usage: ./install-web.sh [path/to/AJAZZ-installer.exe|.zip]
-#            build it from this checkout (needs Node.js and npm)
-#        ./install-web.sh --release [TAG] [path/to/AJAZZ-installer.exe|.zip]
-#            download a finished build (TAG is like v1.2.0; default: the latest); this
+# usage: ./install-web.sh --release [TAG] [path/to/AJAZZ-installer.exe|.zip]
+#            download a finished build (TAG is like v1.0.0; default: the latest); this
 #            script is all that is needed for it, no checkout and no Node.js
+#        ./install-web.sh [path/to/AJAZZ-installer.exe|.zip]
+#            build it from this checkout (needs Node.js and npm)
+#        ./install-web.sh --uninstall
 #
 # The keyboard layout is generated from the official AJAZZ driver UI. It is
-# taken from the app installed by ./install.sh if present, otherwise from the
-# installer you pass (same as ./install.sh accepts).
+# taken from the installer you pass, otherwise from the app installed by
+# ./install.sh, otherwise from an AJAZZ installer found in ~/Downloads.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_NAME="ajazz-config"
@@ -20,9 +21,28 @@ PORT=4791
 DEVICE_JSON="$HERE/web/src/lib/ajazz/devices/ak680max.json"
 RELEASES="${AJAZZ_CONFIG_RELEASES:-https://github.com/mashateayoub/ajazz-ak680-linux/releases}"
 ASSET="ajazz-config.tar.gz"
+INSTALLER_PAGE="https://ajazzstore.com/blogs/software/ajazz-ak680-max-wireless-driver"
 
 say() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
+
+uninstall() {
+    systemctl --user disable --now "$APP_NAME.service" 2>/dev/null || true
+    rm -f "$CONF/systemd/user/$APP_NAME.service"
+    systemctl --user daemon-reload 2>/dev/null || true
+    rm -rf "$PREFIX"
+    rm -f "$HOME/.local/bin/$APP_NAME" "$DATA/applications/$APP_NAME.desktop"
+    say "removed. The settings on the keyboard are kept."
+    if [[ -f /etc/udev/rules.d/70-ajazz-rongyuan.rules ]]; then
+        say "to also remove the udev rule: sudo rm /etc/udev/rules.d/70-ajazz-rongyuan.rules"
+    fi
+}
+
+if [[ "${1:-}" == --uninstall ]]; then
+    [[ $# -eq 1 ]] || die "--uninstall takes no other arguments"
+    uninstall
+    exit
+fi
 
 release=""
 installer=""
@@ -62,7 +82,30 @@ desktop_quote() {
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-# 1. where the finished parts come from
+# 1. where the keyboard layout comes from: checked first, so nothing is
+# downloaded or built in vain
+bundle=""
+if [[ -z "$installer" ]]; then
+    for f in "$DATA"/ajazz-driver/electron/resources/app/dist/static/js/main_*.js; do
+        [[ -f "$f" ]] && bundle="$f"
+    done
+fi
+if [[ -z "$bundle" ]]; then
+    if [[ -z "$installer" && -d "$HOME/Downloads" ]]; then
+        # AJAZZ_AK680_MAX_8_8K_….zip or AJAZZ_AK680MAX(8+8K) ….exe
+        installer="$(find "$HOME/Downloads" -maxdepth 3 -type f -iname 'AJAZZ*AK680*8?8K*' \
+            \( -iname '*.zip' -o -iname '*.exe' \) -print -quit 2>/dev/null || true)"
+        [[ -z "$installer" ]] || say "using $installer"
+    fi
+    [[ -n "$installer" ]] || die "the AJAZZ driver installer is needed for the keyboard's layout.
+       Download the 8+8K version to ~/Downloads and run this again:
+       $INSTALLER_PAGE"
+    [[ -f "$installer" ]] || die "no such file: $installer"
+    command -v 7z >/dev/null || die "missing 7z (Debian/Ubuntu: sudo apt install p7zip-full)"
+    [[ "$installer" != *.zip ]] || command -v unzip >/dev/null || die "missing unzip"
+fi
+
+# 2. where the finished parts come from
 if [[ -n "$release" ]]; then
     if [[ "$release" == latest ]]; then url="$RELEASES/latest/download"; else url="$RELEASES/download/$release"; fi
     say "downloading $ASSET ($release)"
@@ -87,25 +130,19 @@ else
     SERVE="$HERE/web/serve.py" EXTRACT="$HERE/tools/extract_layout.py" UDEV="$HERE/udev/70-ajazz-rongyuan.rules"
 fi
 
-# 2. vendor UI bundle -> device description
-# An installer given on the command line wins; otherwise use the official UI
-# installed by ./install.sh.
-bundle=""
-if [[ -z "$installer" ]]; then
-    for f in "$DATA"/ajazz-driver/electron/resources/app/dist/static/js/main_*.js; do
-        [[ -f "$f" ]] && bundle="$f"
-    done
-fi
+# 3. vendor UI bundle -> device description
 if [[ -z "$bundle" ]]; then
+    say "unpacking $(basename "$installer")"
     src="$installer"
-    [[ -n "$src" ]] || die "AJAZZ driver not installed; pass the AJAZZ installer (.exe or .zip)"
-    for c in 7z unzip; do command -v "$c" >/dev/null || die "missing $c (sudo apt install p7zip-full unzip)"; done
     if [[ "$src" == *.zip ]]; then
         unzip -q "$src" -d "$WORK/zip"
         src="$(find "$WORK/zip" -iname '*.exe' | head -n1)"
+        [[ -n "$src" ]] || die "there is no .exe in $installer"
     fi
-    7z x -y -o"$WORK/nsis" "$src" >/dev/null
-    7z x -y -o"$WORK/app" "$(find "$WORK/nsis" -name 'app-*.7z' | head -n1)" >/dev/null
+    7z x -y -o"$WORK/nsis" "$src" >/dev/null || die "could not unpack $src"
+    payload="$(find "$WORK/nsis" -name 'app-*.7z' | head -n1)"
+    [[ -n "$payload" ]] || die "$src is not the AJAZZ driver installer"
+    7z x -y -o"$WORK/app" "$payload" >/dev/null
     bundle="$(find "$WORK/app" -path '*dist/static/js/main_*.js' | head -n1)"
 fi
 [[ -f "$bundle" ]] || die "could not find the AJAZZ UI bundle"
@@ -113,13 +150,13 @@ say "generating keyboard layout from $(basename "$bundle")"
 mkdir -p "$(dirname "$DEVICE_JSON")"
 python3 -I "$EXTRACT" "$bundle" "$DEVICE_JSON"
 
-# 3. build
+# 4. build
 if [[ -z "$release" ]]; then
     say "building the web app (npm ci && npm run build)"
     (cd "$HERE/web" && npm ci --no-audit --no-fund && npm test && npm run build)
 fi
 
-# 4. install
+# 5. install
 say "installing to $PREFIX"
 rm -rf "$PREFIX.new"
 mkdir -p "$PREFIX.new"
@@ -155,10 +192,11 @@ systemctl --user start $APP_NAME.service
 # older install (older builds were served without cache headers)
 v=\$(stat -c %Y $(printf "%q" "$PREFIX/build/index.html") 2>/dev/null || echo 0)
 url="http://127.0.0.1:$PORT/?v=\$v"
-for b in google-chrome chromium chromium-browser brave-browser microsoft-edge; do
+for b in google-chrome google-chrome-stable chromium chromium-browser brave-browser brave \\
+    microsoft-edge microsoft-edge-stable; do
     if command -v "\$b" >/dev/null 2>&1; then exec "\$b" --app="\$url" "\$@"; fi
 done
-echo "No Chromium-based browser found (WebHID is needed). Open \$url in one." >&2
+echo "No Chrome, Chromium, Brave or Edge found (Firefox has no WebHID). Open \$url in one." >&2
 exit 1
 EOF
 chmod 755 "$HOME/.local/bin/$APP_NAME"
@@ -185,5 +223,5 @@ else
 fi
 
 systemctl --user enable --now "$APP_NAME.service"
-say "done: run '$APP_NAME' or start 'AJAZZ Config' from the app menu"
+say "done: start 'AJAZZ Config' from the app menu, or run $HOME/.local/bin/$APP_NAME"
 say "(the official-UI driver service leaves the keyboard alone unless that UI is open)"

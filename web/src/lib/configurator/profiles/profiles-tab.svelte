@@ -204,8 +204,9 @@ this program. If not, see <https://www.gnu.org/licenses/>.
         Onboard memory
       </h2>
       <span class="text-sm text-muted-foreground">
-        The keyboard stores {numProfiles} profiles, each with its own keymap, key
-        travel and lighting. Only the active profile can be edited.
+        The keyboard stores {numProfiles} profiles, each with its own keymap and key
+        travel. Lighting is the same for all of them. Only the active profile can
+        be edited.
       </span>
     </div>
     <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
