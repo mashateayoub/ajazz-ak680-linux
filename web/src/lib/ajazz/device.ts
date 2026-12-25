@@ -357,10 +357,7 @@ export class AjazzDevice {
         out[key] = await decodeAdvancedKey(modes[key], {
           keycode: async (subLayer) =>
             P.decodeKeyReply(
-              await this.q(
-                P.getKeymapKey(P.keymapSlot(profile, subLayer), key),
-                l,
-              ),
+              await this.q(P.getKeymapKey(profile, subLayer, key), l),
             ),
           param: (sub) => this.q(P.getKeyParam(sub, key), l),
         })
