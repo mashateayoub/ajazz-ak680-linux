@@ -158,26 +158,32 @@ export class ProfileQuery {
     })
   }
 
-  #refetchAll() {
-    return Promise.all([
-      this.profile.refetch(),
-      this.#keymapQuery.keymap.refetch(),
-      this.#travelQuery.travel.refetch(),
-      this.#travelQuery.mode.refetch(),
-      this.#settingsQuery.lighting.refetch(),
-      this.#settingsQuery.sleep.refetch(),
-      this.#settingsQuery.options.refetch(),
-    ])
+  /** True if everything could be read. */
+  async #refetchAll() {
+    const all = [
+      this.profile,
+      this.#keymapQuery.keymap,
+      this.#travelQuery.travel,
+      this.#travelQuery.mode,
+      this.#settingsQuery.lighting,
+      this.#settingsQuery.sleep,
+      this.#settingsQuery.options,
+    ]
+    // a failed read doesn't reject, it sets `error`
+    await Promise.all(all.map((r) => r.refetch()))
+    return all.every((r) => r.error === undefined)
   }
 
-  /** The keyboard was reset with its own shortcut: nothing shown is valid. */
+  /**
+   * The keyboard was reset with its own shortcut: nothing shown is valid.
+   * False until everything has been read again.
+   */
   async reload() {
     if (this.#pending.busy) return false
     if (this.#pending.dirty)
       toast.info("The keyboard was reset; unapplied changes were dropped.")
     this.#pending.forgetAll()
-    await this.#pending.hold(() => this.#refetchAll())
-    return true
+    return this.#pending.hold(() => this.#refetchAll())
   }
 }
 
