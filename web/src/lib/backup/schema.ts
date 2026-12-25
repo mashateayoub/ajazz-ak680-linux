@@ -28,7 +28,7 @@ import z from "zod"
 
 const u8 = z.int().min(0).max(255)
 const u16 = z.int().min(0).max(0xffff)
-const s8 = z.int().min(-127).max(127)
+const s8 = z.int().min(-128).max(127)
 const keycode = z.int().min(0).max(0xffffffff)
 const layer = z.array(keycode).length(MATRIX_SIZE)
 const rgb = z.tuple([u8, u8, u8])

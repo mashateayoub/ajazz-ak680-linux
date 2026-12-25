@@ -115,7 +115,10 @@ export class AjazzDevice {
     return r
   }
 
-  private write(p: P.Packet, link: Link) {
+  private async write(p: P.Packet, link: Link) {
+    // The keyboard is busy for up to 200 ms after some writes (travel arrays,
+    // key parameters) and drops what comes meanwhile, though it confirms it.
+    if (this.#writing) await this.query(P.getProfile(), link)
     this.#writing = true
     return link.write(p.msg, p.checksum, p.delay)
   }
