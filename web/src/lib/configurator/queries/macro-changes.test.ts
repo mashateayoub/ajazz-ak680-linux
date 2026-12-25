@@ -50,6 +50,18 @@ describe("recording", () => {
     ])
   })
 
+  it("keeps gaps that are longer than one event can hold", () => {
+    const r = new MacroRecorder()
+    r.record(A, true, 0)
+    r.record(A, false, 150_000)
+    expect(r.finish(150_000)).toEqual([
+      event(A, true, 65535),
+      { type: "pause", delay: 65535 },
+      { type: "pause", delay: 18930 },
+      event(A, false, 10),
+    ])
+  })
+
   it("can use the same pause everywhere", () => {
     const r = new MacroRecorder(25)
     r.record(A, true, 0)

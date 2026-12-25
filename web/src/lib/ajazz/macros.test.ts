@@ -79,6 +79,14 @@ describe("macro buffers", () => {
     expect(decodeMacro(ended(encodeMacro(EVERYTHING)))).toEqual(EVERYTHING)
   })
 
+  it("keep the longest mouse moves", () => {
+    const far: Macro = {
+      repeat: 1,
+      events: [{ type: "move", dx: -128, dy: 127, delay: 10 }],
+    }
+    expect(decodeMacro(ended(encodeMacro(far)))).toEqual(far)
+  })
+
   it("are empty without events", () => {
     expect(decodeMacro(new Uint8Array(64))).toBeNull()
     // never written
