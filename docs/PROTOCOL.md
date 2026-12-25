@@ -259,9 +259,16 @@ vendor UI's order: keycodes, parameters, then the mode bytes.
 
 | mode | keycodes in sub-layers 0..3 | parameters |
 |---|---|---|
+| 2 DKS | up to four keys, 0 = unused | sub 4: start depth, u16 LE, 0.01 mm (vendor UI 0.50..2.50, default 0.70); sub 8: one flags byte per key |
 | 3 MT (mod-tap) | hold key, tap key, 0, 0 | sub 5: hold time, unit 10 ms, 1..100 (vendor default 20) |
 | 4 TGL (held down) / 5 TGL (repeated) | key, 0, 0, 0 | none |
 | 7 snap | unchanged | sub 9: matrix index of the other key |
+
+A DKS flags byte holds 2 bits per stage of the stroke, the first stage in bits
+0-1: passes the start depth, bottoms out, leaves the bottom, rises past the
+start depth.  0 = nothing, 1 = tap, 2 = hold until the next stage, 3 = hold
+beyond it (the next stage says how much further, so `3 3 2 0` holds from the
+first stage to the last).
 
 Snap is always written to both keys, each naming the other; resetting one key
 resets its partner.  A key that leaves MT, TGL or DKS gets its default

@@ -17,6 +17,7 @@ import { describe, expect, it } from "vitest"
 import {
   advancedWrites,
   describeAdvanced,
+  describeStages,
   mergeAdvanced,
   withAdvancedKey,
 } from "./advanced-changes"
@@ -81,6 +82,17 @@ describe("mergeAdvanced", () => {
     const merged = mergeAdvanced(none, fresh, next)
     expect(merged).toEqual(next)
     expect(advancedWrites(fresh, merged).map((w) => w.key)).toEqual([A, S, D])
+  })
+})
+
+describe("describeStages", () => {
+  it("names holds by where they start and end", () => {
+    expect(describeStages([3, 3, 2, 0])).toBe("held press–release")
+    expect(describeStages([2, 0, 0, 1])).toBe("held press–bottom, tap release")
+    expect(describeStages([2, 2, 1, 0])).toBe(
+      "held press–bottom, held bottom–lift, tap lift",
+    )
+    expect(describeStages([0, 0, 0, 0])).toBe("nothing")
   })
 })
 

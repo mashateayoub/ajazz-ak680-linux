@@ -71,7 +71,13 @@ export const performanceStateContext =
   new Context<ConfiguratorPerformanceState>("ajazz-performance-state")
 
 /** What the next click on the board or on a keycode is for. */
-export type AdvancedSlot = "partner" | "tap" | "hold" | "keycode"
+export type AdvancedSlot =
+  | "partner"
+  | "tap"
+  | "hold"
+  | "keycode"
+  /** a DKS binding, 0..3 */
+  | number
 
 export class ConfiguratorAdvancedState {
   key: number | null = $state(null)

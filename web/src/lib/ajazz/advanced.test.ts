@@ -15,8 +15,14 @@
 import { describe, expect, it } from "vitest"
 import {
   decodeAdvancedKey,
+  DksAction,
   encodeAdvancedKey,
+  packStages,
+  toggleHold,
+  toggleTap,
+  unpackStages,
   type AdvancedKey,
+  type DksStages,
 } from "./advanced"
 import { AjazzDevice } from "./device"
 import { SerialLink, type Link } from "./link"
@@ -42,8 +48,8 @@ class FakeKeyboard implements Link {
   readonly wireless = false
   profile = 0
   modes = new Array<number>(MATRIX_SIZE).fill(0)
-  /** `sub:key` -> first data byte */
-  params: Record<string, number> = {}
+  /** `sub:key` -> data */
+  params: Record<string, number[]> = {}
   /** `slot:key` -> keycode */
   keymap: Record<string, number> = {}
   writes: number[][] = []
@@ -54,7 +60,7 @@ class FakeKeyboard implements Link {
     if (m[0] === CMD.SET_KEYMATRIX)
       this.keymap[`${m[1] * 4 + m[6]}:${m[2]}`] = packKeycode(m, 8)
     else if (m[0] === CMD.SET_MAGNETISM_BY_ARR && m[2] === 0)
-      this.params[`${m[1]}:${m[3]}`] = m[8]
+      this.params[`${m[1]}:${m[3]}`] = m.slice(8)
     else if (m[0] === CMD.SET_MAGNETISM_BY_ARR && m[1] === Sub.KEY_MODE)
       m.slice(8).forEach((v, i) => {
         if (m[3] * 56 + i < MATRIX_SIZE) this.modes[m[3] * 56 + i] = v
@@ -67,7 +73,7 @@ class FakeKeyboard implements Link {
     else if (m[0] === CMD.GET_KEYMATRIX) {
       r.set(m)
       r.set(unpackKeycode(this.keymap[`${m[1]}:${m[2]}`] ?? KC_NONE), 8)
-    } else if (m[2] === 0) r[0] = this.params[`${m[1]}:${m[3]}`] ?? 0
+    } else if (m[2] === 0) r.set(this.params[`${m[1]}:${m[3]}`] ?? [])
     else r.set(this.modes.slice(m[3] * 64, m[3] * 64 + 64))
     return r
   }
@@ -143,10 +149,40 @@ describe("decodeAdvancedKey", () => {
       type: "snap",
       partner: 21,
     })
-    expect(await decodeAdvancedKey(KeyMode.DKS, read)).toEqual({
+    expect(await decodeAdvancedKey(KeyMode.GAMEPAD, read)).toEqual({
       type: "other",
-      mode: KeyMode.DKS,
+      mode: KeyMode.GAMEPAD,
     })
+  })
+})
+
+describe("DKS stages", () => {
+  const { TAP, HOLD, HOLD_ON } = DksAction
+
+  it("packs two bits per stage, the first stage lowest", () => {
+    expect(packStages([TAP, 0, 0, 0])).toBe(0x01)
+    expect(packStages([HOLD_ON, HOLD, 0, TAP])).toBe(0b01_00_10_11)
+    expect(unpackStages(0b01_00_10_11)).toEqual([HOLD_ON, HOLD, 0, TAP])
+  })
+
+  it("joins and splits holds", () => {
+    let s: DksStages = [0, 0, 0, 0]
+    s = toggleHold(s, 0)
+    expect(s).toEqual([HOLD, 0, 0, 0])
+    s = toggleHold(s, 2)
+    expect(s).toEqual([HOLD, 0, HOLD, 0])
+    s = toggleHold(s, 1) // now one hold over the whole stroke
+    expect(s).toEqual([HOLD_ON, HOLD_ON, HOLD, 0])
+    s = toggleHold(s, 1)
+    expect(s).toEqual([HOLD, 0, HOLD, 0])
+    s = toggleHold(s, 0)
+    expect(s).toEqual([0, 0, HOLD, 0])
+  })
+
+  it("taps only where no hold starts", () => {
+    expect(toggleTap([HOLD, 0, 0, 0], 0)).toEqual([HOLD, 0, 0, 0])
+    expect(toggleTap([HOLD, 0, 0, 0], 3)).toEqual([HOLD, 0, 0, TAP])
+    expect(toggleTap([TAP, 0, 0, 0], 0)).toEqual([0, 0, 0, 0])
   })
 })
 
@@ -173,6 +209,30 @@ describe("AjazzDevice advanced keys", () => {
     expect(read[30]).toEqual(toggle)
     expect(read[31]).toBeNull()
     expect(kb.keymap["8:8"]).toBe(LSHIFT) // profile 3, sub-layer 0
+  })
+
+  it("reads back a DKS key, and clears its keys afterwards", async () => {
+    const { kb, device, defaults } = setup()
+    const dks: AdvancedKey = {
+      type: "dks",
+      start: 257, // needs both bytes
+      bindings: [
+        { keycode: Q, stages: [3, 3, 2, 0] },
+        { keycode: LSHIFT, stages: [0, 1, 0, 0] },
+        { keycode: KC_NONE, stages: [0, 0, 0, 0] },
+        { keycode: A, stages: [0, 0, 0, 1] },
+      ],
+    }
+    await device.setAdvancedKeys(0, [{ key: 8, next: dks }], defaults)
+    expect(kb.modes[8]).toBe(KeyMode.DKS)
+    expect((await device.advancedKeys(0, [8]))[8]).toEqual(dks)
+    await device.setAdvancedKeys(0, [{ key: 8, next: null }], defaults)
+    expect([0, 1, 2, 3].map((s) => kb.keymap[`${s}:8`])).toEqual([
+      Q,
+      KC_NONE,
+      KC_NONE,
+      KC_NONE,
+    ])
   })
 
   it("keeps Rapid Trigger and the other keys", async () => {

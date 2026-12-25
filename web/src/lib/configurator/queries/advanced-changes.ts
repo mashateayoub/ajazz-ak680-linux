@@ -14,8 +14,15 @@
  */
 /** Pure helpers for staged edits to the advanced keys. */
 
-import type { AdvancedKey, AdvancedKeys } from "$lib/ajazz/advanced"
-import type { Keycode } from "$lib/ajazz/protocol"
+import {
+  DksAction,
+  holdsAfter,
+  type AdvancedKey,
+  type AdvancedKeys,
+  type DksStages,
+} from "$lib/ajazz/advanced"
+import { KC_NONE, type Keycode } from "$lib/ajazz/protocol"
+import { displayTravel } from "$lib/distance"
 import type { KeyName } from "./changes"
 import { sameValue } from "./staged.svelte"
 
@@ -74,6 +81,22 @@ export function mergeAdvanced(
   return out
 }
 
+const STAGE_NAMES = ["press", "bottom", "lift", "release"]
+
+/** e.g. "held press–release" or "tap bottom, tap release" */
+export function describeStages(stages: DksStages) {
+  const parts: string[] = []
+  for (let i = 0; i < stages.length; i++) {
+    if (holdsAfter(stages, i)) {
+      const from = i
+      while (stages[i] === DksAction.HOLD_ON && holdsAfter(stages, i + 1)) i++
+      parts.push(`held ${STAGE_NAMES[from]}–${STAGE_NAMES[i + 1]}`)
+      // the stage it ends at can still have a tap or another hold
+    } else if (stages[i] === DksAction.TAP) parts.push(`tap ${STAGE_NAMES[i]}`)
+  }
+  return parts.join(", ") || "nothing"
+}
+
 export function describeAdvancedKey(
   a: AdvancedKey | null,
   name: KeyName,
@@ -87,6 +110,12 @@ export function describeAdvancedKey(
       return `Mod-Tap (tap ${keycodeName(a.tap)}, hold ${keycodeName(a.hold)}, ${a.time} ms)`
     case "toggle":
       return `${a.repeat ? "Repeat" : "Hold"} toggle (${keycodeName(a.keycode)})`
+    case "dks": {
+      const used = a.bindings
+        .filter((b) => b.keycode !== KC_NONE)
+        .map((b) => `${keycodeName(b.keycode)}: ${describeStages(b.stages)}`)
+      return `Dynamic Keystroke from ${displayTravel(a.start)} mm (${used.join("; ") || "no keys"})`
+    }
     case "other":
       return `mode ${a.mode}`
   }
