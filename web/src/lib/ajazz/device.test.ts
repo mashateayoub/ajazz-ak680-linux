@@ -76,9 +76,12 @@ describe("reads after a write", () => {
   class BusyLink implements Link {
     readonly wireless = true
     asked: number[] = []
+    /** Writes that came while it was busy: the keyboard drops these. */
+    dropped = 0
     #busy = 0
     async control() {}
     async write() {
+      if (this.#busy > 0) this.dropped++
       this.#busy = 3
     }
     async query(msg: number[]) {
@@ -112,6 +115,14 @@ describe("reads after a write", () => {
     await Promise.all([poll, write])
     expect((await read).every((v) => v === 7)).toBe(true)
     expect(link.asked).toEqual([132, 132, 132, 132, 132, 229, 229])
+  })
+
+  it("and writes wait until the write before is done", async () => {
+    const link = new BusyLink()
+    const device = new AjazzDevice(new SerialLink(link))
+    await device.setArray(7, new Array(128).fill(1)) // three pages
+    await device.setKey(0, 0, 0, 0x1e00)
+    expect(link.dropped).toBe(0)
   })
 
   it("wait for reads that echo their header too", async () => {
