@@ -13,7 +13,14 @@
  * this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { MAX_BRIGHTNESS, MAX_SPEED, type Lighting } from "$lib/ajazz/protocol"
+import {
+  LIGHT_MODE_PICTURE,
+  MAX_BRIGHTNESS,
+  MAX_SPEED,
+  type Lighting,
+  type Picture,
+  type Rgb,
+} from "$lib/ajazz/protocol"
 
 /**
  * On-screen approximation of the keyboard's lighting effects, for the
@@ -21,7 +28,6 @@ import { MAX_BRIGHTNESS, MAX_SPEED, type Lighting } from "$lib/ajazz/protocol"
  * Positions are key centres in layout units, t is seconds.
  */
 export type KeyPos = { key: number; x: number; y: number }
-export type Rgb = [number, number, number]
 
 const hsv = (h: number, s = 1, v = 1): Rgb => {
   const f = (n: number) => {
@@ -36,7 +42,6 @@ const hash = (n: number) => {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453
   return s - Math.floor(s)
 }
-const PICTURE_HUES = [0, 0.58, 0.8, 0.33, 0.1]
 
 export function ledColor(
   l: Lighting,
@@ -44,11 +49,12 @@ export function ledColor(
   t: number,
   w: number,
   h: number,
+  picture?: Picture,
 ): Rgb {
   if (l.mode === 0) return [0, 0, 0]
+  if (l.mode === LIGHT_MODE_PICTURE) return picture?.[p.key] ?? [0, 0, 0]
   const speed = 0.35 + (l.speed / MAX_SPEED) * 1.3
-  const bright =
-    l.mode === 13 ? 1 : 0.15 + (0.85 * l.brightness) / MAX_BRIGHTNESS
+  const bright = 0.15 + (0.85 * l.brightness) / MAX_BRIGHTNESS
   const T = t * speed
   const cx = w / 2
   const cy = h / 2
@@ -147,9 +153,6 @@ export function ledColor(
       c = col(p.x / w)
       break
     }
-    case 13: // custom picture: show a placeholder pattern per picture number
-      c = hsv((PICTURE_HUES[dir] ?? 0) + p.y * 0.05, 0.8)
-      break
     case 14: {
       // laser: one horizontal beam bouncing up and down
       const yy = (Math.sin(T * 2) * 0.5 + 0.5) * (h - 1)

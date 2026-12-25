@@ -31,6 +31,7 @@ export const CMD = {
   SET_KBOPTION: 9,
   SET_KEYMATRIX: 10,
   SET_MACRO: 11,
+  SET_USERPIC: 12,
   SET_FN: 16,
   SET_SLEEPTIME: 17,
   SET_MAGNETISM_REPORT: 27,
@@ -43,6 +44,7 @@ export const CMD = {
   GET_KBOPTION: 137,
   GET_KEYMATRIX: 138,
   GET_MACRO: 139,
+  GET_USERPIC: 140,
   GET_REV: 143,
   GET_FN: 144,
   GET_SLEEPTIME: 145,
@@ -554,6 +556,59 @@ export const setKeyboardOptions = (o: KeyboardOptions) =>
     o.antiTouch ? 1 : 0,
     o.rtStability,
   ])
+
+// ---- custom pictures -----------------------------------------------------------------
+
+export type Rgb = [number, number, number]
+/** One colour per matrix slot; the last two slots have none. */
+export type Picture = Rgb[]
+/** Shared by all profiles; lighting option 0..4 picks the one that is shown. */
+export const NUM_PICTURES = 5
+export const PICTURE_KEYS = 126
+const ALL_KEYS = 255
+const PICTURE_BYTES = 3 * PICTURE_KEYS
+const PICTURE_WRITE_PAGE = 56
+export const PICTURE_READ_PAGES = Math.ceil(PICTURE_BYTES / 64)
+
+/** GET 140: [140, picture, 255, page] -> 64 raw bytes. */
+export const getPicturePage = (picture: number, page: number) =>
+  bit7([CMD.GET_USERPIC, picture, ALL_KEYS, page])
+
+export function decodePicture(pages: Uint8Array[]): Picture {
+  const all = concat(pages)
+  return Array.from({ length: PICTURE_KEYS }, (_, i) => [
+    all[3 * i],
+    all[3 * i + 1],
+    all[3 * i + 2],
+  ])
+}
+
+/** SET 12: [12, picture, 255, page, length, isLast, 0, chk] + colours. */
+export function setPicturePages(picture: number, colors: Picture): Packet[] {
+  if (colors.length !== PICTURE_KEYS)
+    throw new RangeError("need one colour per key")
+  const bytes = colors.flat()
+  if (bytes.some((v) => !Number.isInteger(v) || v < 0 || v > 255))
+    throw new RangeError("colour out of range")
+  const count = Math.ceil(bytes.length / PICTURE_WRITE_PAGE)
+  return Array.from({ length: count }, (_, p) => {
+    const at = p * PICTURE_WRITE_PAGE
+    const data = bytes.slice(at, at + PICTURE_WRITE_PAGE)
+    const padding = new Array<number>(PICTURE_WRITE_PAGE - data.length).fill(0)
+    return bit7([
+      CMD.SET_USERPIC,
+      picture,
+      ALL_KEYS,
+      p,
+      data.length,
+      p === count - 1 ? 1 : 0,
+      0,
+      0,
+      ...data,
+      ...padding,
+    ])
+  })
+}
 
 // ---- macros -----------------------------------------------------------------------
 

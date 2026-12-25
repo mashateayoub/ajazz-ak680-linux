@@ -51,6 +51,16 @@ export class DemoKeyboard implements Keyboard {
   #fn: P.Keycode[] = new Array(P.MATRIX_SIZE).fill(P.KC_NONE)
   #travel: KeyTravel[][]
   #advanced: AdvancedKeys[]
+  /** plain colours, with the letters of the first one in another */
+  #pictures: P.Picture[] = [...Array(P.NUM_PICTURES)].map((_, n) =>
+    Array.from({ length: P.PICTURE_KEYS }, (_, i): P.Rgb =>
+      n === 0 && [8, 9, 14, 15, 21].includes(i)
+        ? [255, 96, 0]
+        : n === 0
+          ? [0, 96, 255]
+          : [0, 0, 0],
+    ),
+  )
   #lighting: P.Lighting[] = [...Array(P.NUM_PROFILES)].map(() => ({
     mode: 1,
     brightness: 3,
@@ -270,6 +280,13 @@ export class DemoKeyboard implements Keyboard {
   async setMacro(index: number, macro: Macro | null) {
     if (macro) this.#macros[index] = encodeMacro(macro)
     else delete this.#macros[index]
+  }
+
+  async getPicture(index: number) {
+    return this.#pictures[index].map((c) => [...c] as P.Rgb)
+  }
+  async setPicture(index: number, picture: P.Picture) {
+    this.#pictures[index] = picture.map((c) => [...c] as P.Rgb)
   }
 
   async getLighting() {

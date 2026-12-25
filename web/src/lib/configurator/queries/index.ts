@@ -22,6 +22,7 @@ import {
   liveTravelQueryContext,
 } from "./live-travel-query.svelte"
 import { MacroQuery, macroQueryContext } from "./macro-query.svelte"
+import { PictureQuery, pictureQueryContext } from "./picture-query.svelte"
 import { ProfileQuery, profileQueryContext } from "./profile-query.svelte"
 import { SettingsQuery, settingsQueryContext } from "./settings-query.svelte"
 import { PendingChanges, pendingChangesContext } from "./staged.svelte"
@@ -44,6 +45,8 @@ export function setConfiguratorQueryContext() {
   // after the keymap and the travel settings, which it changes parts of
   advancedQueryContext.set(new AdvancedQuery())
   liveTravelQueryContext.set(new LiveTravelQuery())
+  // before the lighting that may show them
+  pictureQueryContext.set(new PictureQuery())
   settingsQueryContext.set(new SettingsQuery())
   // Profile query depends on all other queries.
   profileQueryContext.set(new ProfileQuery())

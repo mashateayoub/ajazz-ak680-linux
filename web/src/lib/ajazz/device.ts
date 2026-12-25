@@ -539,4 +539,23 @@ export class AjazzDevice {
       for (const p of P.setMacroPages(index, buffer)) await this.w(p, l)
     })
   }
+
+  // ---- custom pictures -----------------------------------------------------------
+
+  async picture(index: number): Promise<P.Picture> {
+    return this.link.batch(async (l) => {
+      const pages: Uint8Array[] = []
+      for (let p = 0; p < P.PICTURE_READ_PAGES; p++)
+        pages.push(await this.q(P.getPicturePage(index, p), l))
+      return P.decodePicture(pages)
+    })
+  }
+
+  async setPicture(index: number, colors: P.Picture) {
+    if (!(index >= 0 && index < P.NUM_PICTURES)) throw new RangeError("picture")
+    const packets = P.setPicturePages(index, colors)
+    await this.link.batch(async (l) => {
+      for (const p of packets) await this.w(p, l)
+    })
+  }
 }

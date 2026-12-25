@@ -23,6 +23,7 @@ import type {
   KeyboardOptions,
   Keycode,
   Lighting,
+  Picture,
   SleepTimes,
 } from "$lib/ajazz/protocol"
 import { Context } from "runed"
@@ -130,6 +131,10 @@ export type KeyboardAction = {
   /** Macro slots are shared by all profiles; null = empty. */
   getMacro(index: number): Promise<Macro | null>
   setMacro(index: number, macro: Macro | null): Promise<void>
+
+  /** Custom pictures are shared by all profiles. */
+  getPicture(index: number): Promise<Picture>
+  setPicture(index: number, picture: Picture): Promise<void>
 
   getLighting(): Promise<Lighting>
   setLighting(lighting: Lighting, profile?: number): Promise<void>
