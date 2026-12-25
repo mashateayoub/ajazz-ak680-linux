@@ -57,11 +57,6 @@ export class DemoKeyboard implements Keyboard {
   }
   #travel: KeyTravel[][]
   #advanced: AdvancedKeys[]
-  #mode: P.MagnetismMode = {
-    preset: "custom",
-    keyboardDisabled: false,
-    gamepadEnabled: false,
-  }
   /** plain colours, with the letters of the first one in another */
   #pictures: P.Picture[] = [...Array(P.NUM_PICTURES)].map((_, n) =>
     Array.from({ length: P.PICTURE_KEYS }, (_, i): P.Rgb =>
@@ -253,13 +248,6 @@ export class DemoKeyboard implements Keyboard {
       }
       this.#setAdvanced(profile, key, next)
     }
-  }
-  async getMagnetismMode() {
-    return { ...this.#mode }
-  }
-  async setMagnetismMode(mode: P.MagnetismMode, profile?: number) {
-    this.#ensure(profile)
-    this.#mode = { ...mode }
   }
   /** A strafing player: W held with Rapid Trigger jitter, A/D tapped in turn. */
   #depths() {

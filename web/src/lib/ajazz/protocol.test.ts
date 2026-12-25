@@ -229,7 +229,7 @@ describe("AjazzDevice travel", () => {
   it("keeps changes made on the keyboard since the last read", async () => {
     const { arrays, dev } = fakeKeyboard()
     await dev.travel()
-    arrays.set(P.Sub.ACTUATION, new Array(128).fill(300)) // e.g. preset changed on-board
+    arrays.set(P.Sub.ACTUATION, new Array(128).fill(300)) // e.g. changed by another program
     await dev.setTravel([0], { actuation: 100 })
     const after = await dev.travel()
     expect(after[0].actuation).toBe(100)
@@ -320,15 +320,9 @@ describe("active-profile writes", () => {
     rainbow: false,
     rgb: [255, 0, 0],
   }
-  it("lighting, preset and travel write nothing when another profile is active", async () => {
+  it("lighting and travel write nothing when another profile is active", async () => {
     const { writes, dev } = fakeKeyboard() // fake reports profile 0
     await expect(dev.setLighting(light, 2)).rejects.toThrow(/profile 1/)
-    await expect(
-      dev.setMagnetismMode(
-        { preset: "gaming", keyboardDisabled: false, gamepadEnabled: false },
-        3,
-      ),
-    ).rejects.toThrow()
     await expect(dev.setTravel([1], { actuation: 50 }, 1)).rejects.toThrow()
     await expect(dev.setRapidTrigger([1], true, 1)).rejects.toThrow()
     expect(writes).toEqual([])
