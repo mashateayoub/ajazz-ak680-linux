@@ -43,6 +43,25 @@ export class KeyTesterState {
   // not shown, so not reactive
   #tracks: Record<number, KeyTrack> = {}
 
+  /**
+   * The tester is opened: `depths` is where the keys are now. What they did
+   * since it was closed wasn't seen; a key held down now isn't a new press.
+   */
+  resume(
+    depths: number[] = [],
+    thresholds: (key: number) => Thresholds | null,
+  ) {
+    this.#tracks = {}
+    depths.forEach((depth, key) => {
+      const t = depth > 0 ? thresholds(key) : null
+      if (t)
+        this.#tracks[key] = {
+          model: stepKey(initialKeyState(), depth, t),
+          releasedAt: -Infinity,
+        }
+    })
+  }
+
   /** One depth sample; presses are counted the way the key is set up. */
   record(key: number, travel: number, time: number, t: Thresholds) {
     if (travel > (this.deepest.get(key) ?? 0)) this.deepest.set(key, travel)
