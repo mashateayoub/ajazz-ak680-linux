@@ -95,6 +95,26 @@ describe("LiveTravelQuery", () => {
     expect(kb.requests).toEqual([true, true])
   })
 
+  it("corrects a lost report while another key keeps reporting", async () => {
+    const { kb, press, query } = setup()
+    const read = kb.liveTravel
+    kb.liveTravel = async () => {
+      await new Promise((r) => setTimeout(r, 40))
+      return read()
+    }
+    query.enabled = true
+    press(9, 200)
+    press(9, 0, false)
+    for (let t = 0; t < 2000; t += 10) {
+      press(W, 100 + (t % 100))
+      await vi.advanceTimersByTimeAsync(10)
+    }
+    await vi.advanceTimersByTimeAsync(20)
+    expect(query.current?.[9]).toBe(0)
+    expect(query.current?.[W]).toBe(190)
+    expect(query.pushed).toBe(true)
+  })
+
   it("asks again after the keyboard slept", async () => {
     const { kb, query } = setup()
     kb.asleep = true

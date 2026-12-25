@@ -48,16 +48,21 @@ const isConfigInterface = (d: HIDDevice) =>
 /** The event interface of the same dongle or keyboard, if permitted. */
 async function openEvents(config: HIDDevice) {
   try {
-    const events = (await navigator.hid.getDevices()).find(
-      (d) =>
-        d.vendorId === config.vendorId &&
-        d.productId === config.productId &&
-        d.collections.some(
-          (c) => c.usagePage === USAGE_PAGE && c.usage === EVENT_USAGE,
-        ),
+    const same = (await navigator.hid.getDevices()).filter(
+      (d) => d.vendorId === config.vendorId && d.productId === config.productId,
     )
-    if (events && !events.opened) await events.open()
-    return events ?? null
+    const found = same.filter((d) =>
+      d.collections.some(
+        (c) => c.usagePage === USAGE_PAGE && c.usage === EVENT_USAGE,
+      ),
+    )
+    // WebHID doesn't tell which interfaces belong together: with two equal
+    // keyboards or dongles, go without rather than listen to the wrong one
+    if (found.length !== 1 || same.filter(isConfigInterface).length > 1)
+      return null
+    const [events] = found
+    if (!events.opened) await events.open()
+    return events
   } catch {
     return null // only needed for live updates: go on without them
   }
