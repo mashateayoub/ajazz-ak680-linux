@@ -70,10 +70,28 @@ export class ConfiguratorPerformanceState {
 export const performanceStateContext =
   new Context<ConfiguratorPerformanceState>("ajazz-performance-state")
 
+/** What the next click on the board or on a keycode is for. */
+export type AdvancedSlot = "partner" | "tap" | "hold" | "keycode"
+
+export class ConfiguratorAdvancedState {
+  key: number | null = $state(null)
+  slot: AdvancedSlot | null = $state(null)
+
+  select(key: number | null) {
+    this.key = key
+    this.slot = null
+  }
+}
+
+export const advancedStateContext = new Context<ConfiguratorAdvancedState>(
+  "ajazz-advanced-state",
+)
+
 export type ConfiguratorTabs =
   | "profiles"
   | "remap"
   | "performance"
+  | "advanced"
   | "calibration"
   | "tester"
   | "lighting"
@@ -85,16 +103,19 @@ export class ConfiguratorGlobalState {
 
   #remapState: ConfiguratorRemapState
   #performanceState: ConfiguratorPerformanceState
+  #advancedState: ConfiguratorAdvancedState
 
   constructor() {
     this.#remapState = remapStateContext.get()
     this.#performanceState = performanceStateContext.get()
+    this.#advancedState = advancedStateContext.get()
   }
 
   setProfile(profile: number) {
     this.profile = profile
     this.#remapState.reset()
     this.#performanceState.reset()
+    this.#advancedState.select(null)
   }
 }
 
@@ -235,6 +256,7 @@ export const displayLayoutContext = new Context<DisplayLayout>(
 export function setConfiguratorStateContext() {
   remapStateContext.set(new ConfiguratorRemapState())
   performanceStateContext.set(new ConfiguratorPerformanceState())
+  advancedStateContext.set(new ConfiguratorAdvancedState())
   // Global state depends on all other states.
   globalStateContext.set(new ConfiguratorGlobalState())
   setConfiguratorPersistedState()

@@ -14,6 +14,13 @@
  */
 
 import {
+  baseMode,
+  decodeAdvancedKey,
+  encodeAdvancedKey,
+  type AdvancedKey,
+  type AdvancedKeys,
+} from "./advanced"
+import {
   DongleLink,
   sleep,
   type DongleStatus,
@@ -352,6 +359,82 @@ export class AjazzDevice {
 
   async setKeyParam(sub: number, index: number, data: number[]) {
     await this.w(P.setKeyParam(sub, index, data))
+  }
+
+  // ---- advanced keys ------------------------------------------------------------
+
+  /** Advanced modes of `keys` on `profile`, which must be the active one. */
+  async advancedKeys(profile: number, keys: number[]): Promise<AdvancedKeys> {
+    return this.link.batch(async (l) => {
+      // modes and parameters are the active profile's, keycodes are not
+      await this.ensureProfile(l, profile)
+      const modes = await this.readArray(P.Sub.KEY_MODE, l)
+      const out: AdvancedKeys = new Array(P.MATRIX_SIZE).fill(null)
+      for (const key of keys)
+        out[key] = await decodeAdvancedKey(modes[key], {
+          keycode: async (subLayer) =>
+            P.decodeKeyReply(
+              await this.q(P.getKeymapKey(profile, subLayer, key), l),
+            ),
+          param: (sub) => this.q(P.getKeyParam(sub, key), l),
+        })
+      await this.ensureProfile(l, profile)
+      return out
+    })
+  }
+
+  /**
+   * Change the advanced mode of some keys (null = back to normal). As in the
+   * official app: keycodes and parameters first, the modes last, and the
+   * other half of a snap pair that is broken up goes back to normal too.
+   * Rapid Trigger stays as it is.
+   */
+  async setAdvancedKeys(
+    profile: number,
+    changes: { key: number; next: AdvancedKey | null }[],
+    defaultMatrix: P.Keycode[],
+  ) {
+    if (changes.length === 0) return
+    await this.link.batch(async (l) => {
+      await this.ensureProfile(l, profile)
+      const modes = await this.readArray(P.Sub.KEY_MODE, l)
+      const all = [...changes]
+      const partnerOf = async (key: number) =>
+        (await this.q(P.getKeyParam(P.Sub.SNAP_PARTNER, key), l))[0]
+      const isSnap = (key: number) =>
+        key < P.MATRIX_SIZE && baseMode(modes[key]) === P.KeyMode.SNAP
+      for (const { key } of changes) {
+        if (!isSnap(key)) continue
+        const partner = await partnerOf(key)
+        if (all.some((c) => c.key === partner) || !isSnap(partner)) continue
+        if ((await partnerOf(partner)) === key)
+          all.push({ key: partner, next: null })
+      }
+      // encode everything first, so a bad value stops before any write
+      const encoded = all.map(({ key, next }) => ({
+        key,
+        ...encodeAdvancedKey(next, modes[key], defaultMatrix[key]),
+      }))
+      for (const { key, keycodes, params } of encoded) {
+        for (const [subLayer, keycode] of (keycodes ?? []).entries())
+          await this.w(P.setKey(profile, subLayer, key, keycode), l)
+        for (const [sub, data] of params)
+          await this.w(P.setKeyParam(sub, key, data), l)
+      }
+      const next = [...modes]
+      for (const { key, mode } of encoded)
+        next[key] = mode | (modes[key] & P.RAPID_TRIGGER)
+      const changed = encoded
+        .map((e) => e.key)
+        .filter((k) => next[k] !== modes[k])
+      if (changed.length === 0) return
+      for (const p of P.setArrayPages(
+        P.Sub.KEY_MODE,
+        next,
+        P.pagesFor(P.Sub.KEY_MODE, changed),
+      ))
+        await this.w(p, l)
+    })
   }
 
   /** Live key travel (0.01 mm) for every matrix slot. */

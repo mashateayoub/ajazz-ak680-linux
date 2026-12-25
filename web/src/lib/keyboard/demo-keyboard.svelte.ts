@@ -13,6 +13,11 @@
  * this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import {
+  encodeAdvancedKey,
+  type AdvancedKey,
+  type AdvancedKeys,
+} from "$lib/ajazz/advanced"
 import type { KeyTravel } from "$lib/ajazz/device"
 import type { VendorEvent } from "$lib/ajazz/events"
 import * as P from "$lib/ajazz/protocol"
@@ -44,6 +49,7 @@ export class DemoKeyboard implements Keyboard {
   #keymaps: P.Keycode[][]
   #fn: P.Keycode[] = new Array(P.MATRIX_SIZE).fill(P.KC_NONE)
   #travel: KeyTravel[][]
+  #advanced: AdvancedKeys[]
   #lighting: P.Lighting[] = [...Array(P.NUM_PROFILES)].map(() => ({
     mode: 1,
     brightness: 3,
@@ -74,6 +80,27 @@ export class DemoKeyboard implements Keyboard {
     this.#travel = [...Array(P.NUM_PROFILES)].map(() =>
       [...Array(P.MATRIX_SIZE)].map(defaultTravel),
     )
+    this.#advanced = this.#normalKeys()
+    // something to look at: A and D as a Snap Tap pair on profile 1
+    this.#setAdvanced(0, 9, { type: "snap", partner: 21 })
+    this.#setAdvanced(0, 21, { type: "snap", partner: 9 })
+  }
+
+  #normalKeys = () =>
+    [...Array(P.NUM_PROFILES)].map(
+      () => new Array(P.MATRIX_SIZE).fill(null) as AdvancedKeys,
+    )
+
+  #setAdvanced(profile: number, key: number, next: AdvancedKey | null) {
+    const t = this.#travel[profile][key]
+    const { mode, keycodes } = encodeAdvancedKey(
+      next,
+      t.mode,
+      this.metadata.defaultMatrix[key],
+    )
+    t.mode = mode | (t.mode & P.RAPID_TRIGGER)
+    if (keycodes) this.#keymaps[profile][key] = keycodes[0]
+    this.#advanced[profile][key] = next && { ...next }
   }
 
   async disconnect() {
@@ -109,6 +136,7 @@ export class DemoKeyboard implements Keyboard {
     this.#travel = this.#travel.map(() =>
       [...Array(P.MATRIX_SIZE)].map(defaultTravel),
     )
+    this.#advanced = this.#normalKeys()
   }
 
   async getProfile() {
@@ -174,6 +202,26 @@ export class DemoKeyboard implements Keyboard {
   async restoreTravel(travel: KeyTravel[], profile?: number) {
     this.#ensure(profile)
     this.#travel[this.#profile] = travel.map((t) => ({ ...t }))
+  }
+  async getAdvancedKeys(profile: number) {
+    this.#ensure(profile)
+    return this.#advanced[profile].map((a) => a && { ...a })
+  }
+  async setAdvancedKeys(
+    profile: number,
+    changes: { key: number; next: AdvancedKey | null }[],
+  ) {
+    this.#ensure(profile)
+    for (const { key, next } of changes) {
+      // like the keyboard's: the other half of a broken up pair goes too
+      const was = this.#advanced[profile][key]
+      if (was?.type === "snap" && !changes.some((c) => c.key === was.partner)) {
+        const other = this.#advanced[profile][was.partner]
+        if (other?.type === "snap" && other.partner === key)
+          this.#setAdvanced(profile, was.partner, null)
+      }
+      this.#setAdvanced(profile, key, next)
+    }
   }
   /** A strafing player: W held with Rapid Trigger jitter, A/D tapped in turn. */
   #depths() {

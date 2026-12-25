@@ -13,6 +13,7 @@
  * this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import type { AdvancedKey } from "$lib/ajazz/advanced"
 import { Checksum, frame } from "$lib/ajazz/checksum"
 import { AjazzDevice, type KeyTravel } from "$lib/ajazz/device"
 import {
@@ -274,6 +275,24 @@ export class AjazzKeyboard implements Keyboard {
 
   restoreTravel(travel: KeyTravel[], profile?: number) {
     return this.device.restoreTravel(travel, profile)
+  }
+
+  getAdvancedKeys(profile: number) {
+    return this.device.advancedKeys(
+      profile,
+      this.metadata.layout.keymap.flat().map(({ key }) => key),
+    )
+  }
+
+  setAdvancedKeys(
+    profile: number,
+    changes: { key: number; next: AdvancedKey | null }[],
+  ) {
+    return this.device.setAdvancedKeys(
+      profile,
+      changes,
+      this.metadata.defaultMatrix,
+    )
   }
 
   liveTravel() {

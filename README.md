@@ -88,12 +88,13 @@ window. Try it without a keyboard at `/demo`.
 | Profiles | switch the active profile (4); export / import a profile as JSON |
 | Remap | base layer per profile, Fn layer; keyboard, media, mouse keys |
 | Performance | per-key actuation, release point, Rapid Trigger with separate press/release sensitivity, bottom dead zone |
+| Advanced Keys | Snap Tap (SOCD) pairs, mod-tap keys, toggle keys |
 | Calibration | live key travel; rest-position and full-travel calibration |
+| Key Tester | live depth, press counter and chatter per key, switch types |
 | Lighting | 19 effects plus off, brightness, speed, direction, colour or rainbow |
 | Settings | Windows/macOS mode, anti-mistouch, RT stability, sleep timers, battery, factory reset |
 
-Not yet in the web app: DKS, mod-tap, toggle and snap keys; macros; per-key RGB
-pictures. Use the official UI for those for now: bindings it creates show up
+Not yet in the web app: DKS keys, macros and per-key RGB pictures. Use the official UI for those for now: bindings it creates show up
 read-only.
 
 While the official UI is closed, the driver service doesn't touch the keyboard,

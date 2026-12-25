@@ -59,6 +59,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   const profilesTab = import("./profiles/profiles-tab.svelte")
   const remapTab = import("./remap/remap-tab.svelte")
   const performanceTab = import("./performance/performance-tab.svelte")
+  const advancedTab = import("./advanced/advanced-tab.svelte")
   const calibrationTab = import("./calibration/calibration-tab.svelte")
   const testerTab = import("./tester/tester-tab.svelte")
   const lightingTab = import("./lighting/lighting-tab.svelte")
@@ -222,6 +223,13 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     <Tabs.Content value="performance">
       {#snippet child({ props })}
         <PerformanceTab {...props} />
+      {/snippet}
+    </Tabs.Content>
+  {/await}
+  {#await advancedTab then { default: AdvancedTab }}
+    <Tabs.Content value="advanced">
+      {#snippet child({ props })}
+        <AdvancedTab {...props} />
       {/snippet}
     </Tabs.Content>
   {/await}

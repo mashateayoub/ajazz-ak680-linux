@@ -13,6 +13,7 @@
  * this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import type { AdvancedKey, AdvancedKeys } from "$lib/ajazz/advanced"
 import type { KeyTravel } from "$lib/ajazz/device"
 import type { VendorEvent } from "$lib/ajazz/events"
 import type {
@@ -102,6 +103,16 @@ export type KeyboardAction = {
   }): Promise<void>
   /** Replace all per-key travel settings (profile import). */
   restoreTravel(travel: KeyTravel[], profile?: number): Promise<void>
+  /**
+   * Snap Tap, mod-tap and toggle keys. `profile` must be the active one, or
+   * nothing is read or written.
+   */
+  getAdvancedKeys(profile: number): Promise<AdvancedKeys>
+  /** null = a normal key again; keys not listed keep what they have. */
+  setAdvancedKeys(
+    profile: number,
+    changes: { key: number; next: AdvancedKey | null }[],
+  ): Promise<void>
   /** Live key travel (0.01 mm) per matrix slot. */
   liveTravel(): Promise<number[]>
   /**
