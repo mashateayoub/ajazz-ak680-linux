@@ -171,6 +171,7 @@ function fakeKeyboard() {
     async query(msg) {
       const m = Array.from(msg)
       const r = new Uint8Array(64)
+      if (m[0] === P.CMD.GET_PROFILE) r[0] = m[0]
       if (m[0] === P.CMD.GET_MAGNETISM_BY_ARR) {
         const { width } = P.arrayGeometry(m[1])
         const arr = arrays.get(m[1]) ?? new Array(128).fill(0)
