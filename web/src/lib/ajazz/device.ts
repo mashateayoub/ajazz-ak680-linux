@@ -250,8 +250,8 @@ export class AjazzDevice {
 
   /**
    * Inside a batch: fail if the keyboard's active profile isn't `expected`.
-   * Travel, preset and lighting writes always hit the active profile, so the
-   * check must share the batch with the writes.
+   * Travel and lighting writes always hit the active profile, so the check
+   * must share the batch with the writes.
    */
   private async ensureProfile(l: Link, expected?: number) {
     if (expected === undefined) return
@@ -450,17 +450,6 @@ export class AjazzDevice {
         P.pagesFor(P.Sub.KEY_MODE, changed),
       ))
         await this.w(p, l)
-    })
-  }
-
-  async magnetismMode() {
-    return P.decodeMagnetismMode(await this.q(P.getMagnetismMode()))
-  }
-
-  async setMagnetismMode(m: P.MagnetismMode, expectedProfile?: number) {
-    await this.link.batch(async (l) => {
-      await this.ensureProfile(l, expectedProfile)
-      await this.w(P.setMagnetismMode(m), l)
     })
   }
 

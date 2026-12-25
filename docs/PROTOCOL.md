@@ -171,7 +171,7 @@ Bytes after the report ID (decoder near offset 2474006 of `main_cb7c89f1.js`):
 | `0D 00 00` | factory reset |
 | `0F 01 00` / `0F 00 00` | a long operation started / ended |
 | `13 00 00` | sleep times changed |
-| `1D m …` | magnetism preset: 0 comfort, 1 sensitive, 2 gaming, 3 custom |
+| `1D m …` | magnetism preset: 0 comfort, 1 sensitive, 2 gaming, 3 custom (not on the AK680 MAX, see below) |
 | `2C …`, `2F …`, `80 …` | screen, audio, microphone and program-launch keys |
 
 The events say what changed, not the new values: the UI waits 500 ms for the
@@ -201,10 +201,16 @@ checksum unless noted; byte 0 is the command, `SET` = n, `GET` = n | 0x80.
 | sleep | 17 / 145 | u16 LE seconds at bytes 8, 10, 12, 14: BT, 2.4 GHz, BT deep, 2.4 GHz deep (0 = never) |
 | live travel push | 27 | `[27, on]`; reports arrive as vendor events (see above) |
 | calibration | 28, 30 | rest: `[28,1]`, 2 s, `[28,0]`; full travel: `[30,1]`, press every key, `[30,0]` |
-| magnetism preset | 29 / 157 | `[29, preset (comfort, sensitive, gaming, custom), keyboardDisable, gamepadEnable]`; per-key travel is used in `custom` (the official UI switches to it when its travel page opens). The last two are not for this keyboard, see below |
+| magnetism preset | 29 / 157 | `[29, preset (comfort, sensitive, gaming, custom), keyboardDisable, gamepadEnable]`. Not on this keyboard, see below |
 | per-key arrays | 101 / 229 | see below |
 | battery | dongle `[F7]` | `r[1]` % (the vendor UI uses this; command 130 always answers 100 on this keyboard) |
 | version | – / 143 | the `[0x8F]` reply; `u16_le(r[7..8])` |
+
+**No travel presets on the AK680 MAX.** Checked with firmware 0x0315: after
+`[29, 1]`, `[29, 2]` and `[29, 3]` the read is unchanged, and `[157, 9, 9, 9]`
+is answered with its own arguments, as is a command that doesn't exist (`[200,
+1, 2, 3]`), so 157 is not implemented.  The per-key travel arrays always apply.
+The official UI sends both commands without looking at the result.
 
 **No gamepad mode on the AK680 MAX.** Other keyboards with this firmware family
 can act as a controller (`gamepadEnable`, key mode 6, keycodes of type 21).
@@ -293,6 +299,6 @@ byte 0, without a header.
 
 Verified read-only on the AK680 MAX over the dongle (2026-12-08): device id
 2343, firmware 0x0315, profile, battery (dongle `[F7]`, 51 % on 2026-12-09), options, lighting (custom picture 1:
-`87 0d 04 04 00 00 c8 c8`), sleep times, magnetism preset, single-key keymap
+`87 0d 04 04 00 00 c8 c8`), sleep times, single-key keymap
 and Fn reads, and the per-key arrays (actuation 0.10 mm, RT 0.01 mm, snap mode
 `0x87` on W/A/S/D).  Array replies are raw data without a header.
