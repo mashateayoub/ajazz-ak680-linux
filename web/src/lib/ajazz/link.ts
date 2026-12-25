@@ -69,6 +69,13 @@ export interface Link {
   ): Promise<Uint8Array>
 }
 
+/**
+ * Pause after a write, ms. The keyboard acknowledges a command before it is
+ * done with it; of keymap writes sent back to back it stores the first two
+ * and drops the rest (measured: 20 ms are enough).
+ */
+export const WRITE_GAP = 40
+
 /** USB cable: plain SET_FEATURE / GET_FEATURE (vendor waits 5 ms in between). */
 export class WiredLink implements Link {
   readonly wireless = false
@@ -87,6 +94,15 @@ export class WiredLink implements Link {
     checksum: Checksum = Checksum.BIT7,
     delay = 10,
   ) {
+    await this.send(msg, checksum, delay)
+    await this.wait(WRITE_GAP)
+  }
+
+  private async send(
+    msg: ArrayLike<number>,
+    checksum: Checksum,
+    delay: number,
+  ) {
     await this.wait(delay)
     await this.port.send(frame(msg, checksum))
   }
@@ -96,7 +112,7 @@ export class WiredLink implements Link {
     checksum: Checksum = Checksum.BIT7,
     delay = 10,
   ) {
-    await this.write(msg, checksum, delay)
+    await this.send(msg, checksum, delay)
     await this.wait(5)
     return this.port.receive()
   }
@@ -248,6 +264,7 @@ export class DongleLink implements Link {
         `Write not confirmed by the keyboard: ${err instanceof Error ? err.message : err}`,
       )
     }
+    await this.wait(WRITE_GAP)
   }
 
   async query(
