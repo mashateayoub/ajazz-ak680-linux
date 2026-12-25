@@ -99,23 +99,30 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   const travelQuery = travelQueryContext.get()
   const tester = keyTesterContext.set(new KeyTesterState())
   const fullTravel = mmToUnits(untrack(() => keyboard.metadata.travel.max))
+  const thresholds = (key: number) => {
+    const t = travelQuery.applied?.[key]
+    return t
+      ? {
+          ...t,
+          rapidTrigger: (t.mode & RAPID_TRIGGER) !== 0,
+          limit: fullTravel - t.deadZone,
+        }
+      : null
+  }
   $effect(() => {
     if (globalState.tab !== "tester") return
+    untrack(() => tester.resume(liveTravelQuery.current, thresholds))
     return liveTravelQuery.onSample((key, depth, time) => {
-      const t = travelQuery.travel.current?.[key]
-      if (!t) return
-      tester.record(key, depth, time, {
-        ...t,
-        rapidTrigger: (t.mode & RAPID_TRIGGER) !== 0,
-        limit: fullTravel - t.deadZone,
-      })
+      const t = thresholds(key)
+      if (t) tester.record(key, depth, time, t)
     })
   })
   // typing there must not scroll the page or click the focused button;
   // Shift+Tab and browser shortcuts keep working
   const captureKey = (ev: KeyboardEvent) => {
     if (globalState.tab !== "tester" || !tester.capture) return
-    if (ev.shiftKey || ev.ctrlKey || ev.altKey || ev.metaKey) return
+    if (ev.ctrlKey || ev.altKey || ev.metaKey) return
+    if (ev.shiftKey && ev.key === "Tab") return
     ev.preventDefault()
   }
 
