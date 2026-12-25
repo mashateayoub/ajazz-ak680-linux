@@ -90,8 +90,7 @@ function describeVendorKeycode(keycode: number): KeycodeMetadata | null {
       return make(`Profile\n${b2 + 1}`, "Switch profile (vendor keycode)")
     case 9: {
       const macro = decodeMacroKeycode(keycode)
-      if (!macro)
-        return make(`Macro\n${b2 + 1}`, `Unknown macro key ${hex(keycode)}`)
+      if (!macro) return make("Macro\n?", `Unknown macro key ${hex(keycode)}`)
       return make(
         `Macro\n${macro.index + 1}`,
         `Macro ${macro.index + 1}, ${MACRO_PLAY_NAMES[macro.play]}`,

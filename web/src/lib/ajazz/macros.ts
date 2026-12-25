@@ -65,15 +65,26 @@ const MOVE = 249
 /** Usages 4..239: letters up to and including the modifiers. */
 const isKeyUsage = (code: number) => code >= 4 && code < BUTTON_0
 
+/** Keycodes (like writes) count the macro memory in steps of half a slot. */
+const STEPS_PER_SLOT = 2
+
 export const macroKeycode = (index: number, play: MacroPlay): Keycode =>
-  packKeycode([TYPE_MACRO, play, index, 0])
+  packKeycode([TYPE_MACRO, play, index * STEPS_PER_SLOT, 0])
 
 /** The macro a keycode plays, or null if it is something else. */
 export function decodeMacroKeycode(
   keycode: Keycode,
 ): { index: number; play: MacroPlay } | null {
-  const [type, play, index, rest] = unpackKeycode(keycode)
-  if (type !== TYPE_MACRO || play > 2 || index >= MACRO_SLOTS || rest !== 0)
+  const [type, play, step, rest] = unpackKeycode(keycode)
+  const index = step / STEPS_PER_SLOT
+  if (
+    type !== TYPE_MACRO ||
+    play > 2 ||
+    rest !== 0 ||
+    // starts in the middle of a slot, where no macro can be stored
+    !Number.isInteger(index) ||
+    index >= MACRO_SLOTS
+  )
     return null
   return { index, play: play as MacroPlay }
 }
