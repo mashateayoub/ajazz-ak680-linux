@@ -227,8 +227,13 @@ device description.
 
 Behind the dongle, a write is only done about 200 ms after it was
 acknowledged: until then reads return the acknowledgement (all zeros) or the
-old value (measured 2026-12-25).  Wait until a read that echoes its header,
-such as the profile, is answered.
+old value (measured 2026-12-25).  Wait until the profile read, which echoes its
+header, is answered; a keymap read can echo its header and still carry the old
+keycode.
+
+About 1 % of the reads are answered with 64 zeros even without a write before
+them (5 of 600 on 2026-12-25).  A reply without a header that is all zeros has
+to be read again before it is believed.
 
 ### Per-key magnetism arrays (`MAGNETISM_BY_ARR`)
 
