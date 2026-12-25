@@ -635,34 +635,35 @@ export function setPicturePages(picture: number, colors: Picture): Packet[] {
 
 // ---- macros -----------------------------------------------------------------------
 
-export const getMacroPage = (index: number, page: number) =>
-  bit7([CMD.GET_MACRO, index, page])
+export const getMacroPage = (slot: number, page: number) =>
+  bit7([CMD.GET_MACRO, slot, page])
 export const MACRO_READ_PAGES = 4
 const MACRO_WRITE_PAGE = 56
-const MACRO_END = 4
+/** Enough for the 256 bytes of a slot; the keyboard ignores the rest. */
+const MACRO_WRITE_PAGES = 5
 /**
- * [11, index, page, 56, isLast, 0, 0, chk] + 56 bytes. The four zeros that
- * end a macro are always sent, so nothing of a longer one before it is left.
+ * [11, 2 * slot, page, 56, isLast, 0, 0, chk] + 56 bytes. Reads count in slots
+ * of 256 bytes, but writes in steps of 128, and odd steps do nothing. All
+ * pages are sent: the keyboard collects them in a buffer that still holds the
+ * macro written last.
  */
-export const setMacroPages = (index: number, buffer: Uint8Array): Packet[] => {
-  const count = Math.ceil((buffer.length + MACRO_END) / MACRO_WRITE_PAGE)
-  return Array.from({ length: count }, (_, p) => {
+export const setMacroPages = (slot: number, buffer: Uint8Array): Packet[] =>
+  Array.from({ length: MACRO_WRITE_PAGES }, (_, p) => {
     const at = p * MACRO_WRITE_PAGE
     const data = Array.from(buffer.subarray(at, at + MACRO_WRITE_PAGE))
     while (data.length < MACRO_WRITE_PAGE) data.push(0)
     return bit7([
       CMD.SET_MACRO,
-      index,
+      2 * slot,
       p,
       MACRO_WRITE_PAGE,
-      p === count - 1 ? 1 : 0,
+      p === MACRO_WRITE_PAGES - 1 ? 1 : 0,
       0,
       0,
       0,
       ...data,
     ])
   })
-}
 
 // ---- helpers ----------------------------------------------------------------------
 
