@@ -13,9 +13,15 @@
  * this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { Checksum, frame } from "$lib/ajazz/checksum"
 import { AjazzDevice, type KeyTravel } from "$lib/ajazz/device"
+import {
+  decodeVendorEvent,
+  VENDOR_REPORT_ID,
+  type VendorEvent,
+} from "$lib/ajazz/events"
 import { DongleLink, SerialLink, WebHidPort, WiredLink } from "$lib/ajazz/link"
-import type * as P from "$lib/ajazz/protocol"
+import * as P from "$lib/ajazz/protocol"
 import { LAYER_FN, type FnContext, type Keyboard } from "."
 import {
   knownKeyboards,
@@ -32,10 +38,35 @@ const WATCH_INTERVAL = 1500
 /** Vendor feature collection carrying the configuration protocol. */
 const USAGE_PAGE = 0xffff
 const USAGE = 0x02
+/** Vendor input collection: what the keyboard reports by itself. */
+const EVENT_USAGE = 0x01
 
 const isConfigInterface = (d: HIDDevice) =>
   d.vendorId === VENDOR_ID &&
   d.collections.some((c) => c.usagePage === USAGE_PAGE && c.usage === USAGE)
+
+/** The event interface of the same dongle or keyboard, if permitted. */
+async function openEvents(config: HIDDevice) {
+  try {
+    const same = (await navigator.hid.getDevices()).filter(
+      (d) => d.vendorId === config.vendorId && d.productId === config.productId,
+    )
+    const found = same.filter((d) =>
+      d.collections.some(
+        (c) => c.usagePage === USAGE_PAGE && c.usage === EVENT_USAGE,
+      ),
+    )
+    // WebHID doesn't tell which interfaces belong together: with two equal
+    // keyboards or dongles, go without rather than listen to the wrong one
+    if (found.length !== 1 || same.filter(isConfigInterface).length > 1)
+      return null
+    const [events] = found
+    if (!events.opened) await events.open()
+    return events
+  } catch {
+    return null // only needed for live updates: go on without them
+  }
+}
 
 const productIds = () => {
   const dongle = new Set(knownKeyboards.map((k) => k.productIds.dongle))
@@ -55,8 +86,73 @@ export class AjazzKeyboard implements Keyboard {
     readonly id: string,
     readonly metadata: KeyboardMetadata,
     readonly firmwareVersion: number,
+    readonly events: HIDDevice | null = null,
   ) {
     this.wireless = device.link.wireless
+    events?.addEventListener("inputreport", this.#onReport)
+    window.addEventListener("pagehide", this.#stopReports)
+  }
+
+  get pushesEvents() {
+    return this.events !== null
+  }
+
+  #listeners: ((e: VendorEvent) => void)[] = []
+  /** Travel reports were asked for. */
+  #reports = false
+
+  #onReport = (e: HIDInputReportEvent) => {
+    if (e.reportId !== VENDOR_REPORT_ID) return
+    const { buffer, byteOffset, byteLength } = e.data
+    const event = decodeVendorEvent(
+      new Uint8Array(buffer, byteOffset, byteLength),
+    )
+    if (!event) return
+    if (event.type === "travel" && !this.#reports) this.#stopStray()
+    for (const f of this.#listeners) f(event)
+  }
+
+  #strayAt = -Infinity
+  /** Left on by a page that ended without a chance to stop them. */
+  #stopStray() {
+    if (performance.now() - this.#strayAt < 2000) return
+    this.#strayAt = performance.now()
+    this.device.setTravelReports(false).catch(() => {})
+  }
+
+  onEvent(listener: (e: VendorEvent) => void) {
+    this.#listeners = [...this.#listeners, listener]
+    return () => {
+      this.#listeners = this.#listeners.filter((f) => f !== listener)
+    }
+  }
+
+  async setTravelReports(on: boolean) {
+    if (!this.hid.opened || (!on && !this.#reports)) return
+    this.#reports = on
+    await this.device.setTravelReports(on)
+  }
+
+  /**
+   * The page or the session is about to end: no time to wait for the queue
+   * or for an answer, just send it.
+   */
+  #stopReports = () => {
+    if (!this.#reports || !this.hid.opened) return
+    this.#reports = false
+    const { msg } = P.travelReports(false)
+    return this.hid
+      .sendFeatureReport(
+        0,
+        frame(msg, Checksum.BIT7) as Uint8Array<ArrayBuffer>,
+      )
+      .catch(() => {})
+  }
+
+  async #closeDevices() {
+    await this.#stopReports()
+    if (this.events?.opened) await this.events.close().catch(() => {})
+    if (this.hid.opened) await this.hid.close()
   }
 
   /** Called once when the session ends (unplug or manual disconnect). */
@@ -78,6 +174,8 @@ export class AjazzKeyboard implements Keyboard {
   }
 
   #closed(reason: CloseReason) {
+    this.events?.removeEventListener("inputreport", this.#onReport)
+    window.removeEventListener("pagehide", this.#stopReports)
     clearInterval(this.#watch)
     this.#watch = undefined
     const cb = this.onClosed
@@ -87,7 +185,7 @@ export class AjazzKeyboard implements Keyboard {
 
   async disconnect(reason: CloseReason = "closed") {
     try {
-      if (this.hid.opened) await this.hid.close()
+      await this.#closeDevices()
     } finally {
       this.#closed(reason)
     }
@@ -95,7 +193,8 @@ export class AjazzKeyboard implements Keyboard {
 
   async forget(reason: CloseReason = "closed") {
     try {
-      if (this.hid.opened) await this.hid.close()
+      await this.#closeDevices()
+      await this.events?.forget()
       await this.hid.forget()
     } finally {
       this.#closed(reason)
@@ -240,12 +339,15 @@ export async function requestKeyboards(
     ...ids[k === "wired" ? "wired" : "dongle"],
   ])
   return navigator.hid.requestDevice({
-    filters: pids.map((productId) => ({
-      vendorId: VENDOR_ID,
-      productId,
-      usagePage: USAGE_PAGE,
-      usage: USAGE,
-    })),
+    // both interfaces of one keyboard are a single entry in the picker
+    filters: pids.flatMap((productId) =>
+      [USAGE, EVENT_USAGE].map((usage) => ({
+        vendorId: VENDOR_ID,
+        productId,
+        usagePage: USAGE_PAGE,
+        usage,
+      })),
+    ),
   })
 }
 
@@ -315,6 +417,7 @@ export async function connect(
       `ajazz-${deviceId}`,
       metadata,
       firmwareVersion,
+      await openEvents(hid),
     )
     const onHidDisconnect = (e: HIDConnectionEvent) => {
       if (e.device === hid) keyboard.disconnect("unplugged")

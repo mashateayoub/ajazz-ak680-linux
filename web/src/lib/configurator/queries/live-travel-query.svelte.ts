@@ -13,51 +13,166 @@
  * this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { keyboardContext } from "$lib/keyboard"
-import { Context, resource, type ResourceReturn } from "runed"
+import type { VendorEvent } from "$lib/ajazz/events"
+import { MATRIX_SIZE } from "$lib/ajazz/protocol"
+import { keyboardContext, type Keyboard } from "$lib/keyboard"
+import { Context } from "runed"
 
 /** ~20 Hz over USB; the dongle is slower and simply answers when it can. */
-const LIVE_TRAVEL_INTERVAL = 50
+const POLL_INTERVAL = 50
+/** After a failed read (keyboard asleep). */
+const RETRY_INTERVAL = 1000
+/**
+ * While the keyboard pushes its travel, the whole array is still read now and
+ * then: a lost report must not leave a key shown as pressed.
+ */
+const RESYNC_INTERVAL = 1500
+/** Pushed samples are shown together, about once per screen frame ... */
+const FRAME_INTERVAL = 16
+/** ... and the last one is repeated, so the scope's trace keeps running. */
+const HOLD_INTERVAL = 100
+/** Read and pushed depth may differ by this much (0.01 mm). */
+const TOLERANCE = 15
 
+type Source = Pick<
+  Keyboard,
+  "liveTravel" | "onEvent" | "setTravelReports" | "pushesEvents"
+>
+
+/**
+ * Live depth of every key. The keyboard is asked to push each change; until
+ * the first report arrives (old permission without the event interface,
+ * firmware that ignores the command, or simply no key pressed) it is polled.
+ */
 export class LiveTravelQuery {
-  travel: ResourceReturn<number[] | undefined>
-  enabled = $state(false)
+  /** Depth per matrix slot, 0.01 mm. */
+  current: number[] | undefined = $state.raw(undefined)
   error: string | null = $state(null)
+  /** Reports are arriving, so polling is down to a slow check. */
+  pushed = $state(false)
 
-  #keyboard = keyboardContext.get()
-  #timer: ReturnType<typeof setTimeout> | undefined
+  #keyboard: Source
+  #enabled = false
+  #run = 0
+  #frame: number[] = []
+  #dirty = false
+  /** When each key last reported. */
+  #reportedAt = new Array<number>(MATRIX_SIZE).fill(-Infinity)
+  #pollTimer: ReturnType<typeof setTimeout> | undefined
+  #frameTimer: ReturnType<typeof setTimeout> | undefined
+  #unsubscribe: (() => void) | undefined
   #disposed = false
 
-  #later(ms: number) {
-    clearTimeout(this.#timer)
-    if (this.#disposed) return
-    this.#timer = setTimeout(() => this.travel.refetch(), ms)
+  constructor(keyboard: Source = keyboardContext.get()) {
+    this.#keyboard = keyboard
+  }
+
+  get enabled() {
+    return this.#enabled
+  }
+
+  set enabled(on: boolean) {
+    if (on === this.#enabled || (on && this.#disposed)) return
+    this.#enabled = on
+    if (on) this.#start()
+    else this.#stop()
   }
 
   dispose() {
-    this.#disposed = true
     this.enabled = false
-    clearTimeout(this.#timer)
+    this.#disposed = true
   }
 
-  constructor() {
-    this.travel = resource(
-      () => this.enabled,
-      async (enabled) => {
-        if (!enabled || this.#disposed) return this.travel.current
-        try {
-          const ret = await this.#keyboard.liveTravel()
-          this.error = null
-          this.#later(LIVE_TRAVEL_INTERVAL)
-          return ret
-        } catch (err) {
-          this.error = String(err)
-          this.#later(1000)
-          return this.travel.current
-        }
-      },
-      { lazy: true },
+  #start() {
+    this.#run++
+    this.#unsubscribe = this.#keyboard.onEvent((e) => this.#onEvent(e))
+    this.#request(true)
+    void this.#poll(this.#run)
+  }
+
+  #stop() {
+    this.#run++
+    this.#unsubscribe?.()
+    this.#unsubscribe = undefined
+    this.#request(false)
+    clearTimeout(this.#pollTimer)
+    this.#fallBack()
+    this.error = null
+  }
+
+  /** Not fatal: without reports the array is polled. */
+  #request(on: boolean) {
+    if (this.#keyboard.pushesEvents)
+      this.#keyboard.setTravelReports(on).catch(() => {})
+  }
+
+  #onEvent(e: VendorEvent) {
+    if (e.type !== "travel" || e.key >= MATRIX_SIZE) return
+    this.#reportedAt[e.key] = performance.now()
+    if (this.#frame.length === 0) this.#frame = new Array(MATRIX_SIZE).fill(0)
+    this.#frame[e.key] = e.travel
+    this.#dirty = true
+    if (this.pushed) return
+    this.pushed = true
+    this.#later(this.#run, RESYNC_INTERVAL)
+    this.#show(0)
+  }
+
+  /** Show the pushed samples from now on (`quiet` ms since the last change). */
+  #show(quiet: number) {
+    if (this.#dirty || quiet >= HOLD_INTERVAL) {
+      this.current = [...this.#frame]
+      this.#dirty = false
+      quiet = 0
+    }
+    clearTimeout(this.#frameTimer)
+    this.#frameTimer = setTimeout(
+      () => this.#show(quiet + FRAME_INTERVAL),
+      FRAME_INTERVAL,
     )
+  }
+
+  /** Back to polling until the next report. */
+  #fallBack() {
+    this.pushed = false
+    this.#dirty = false
+    clearTimeout(this.#frameTimer)
+  }
+
+  #later(run: number, ms: number) {
+    clearTimeout(this.#pollTimer)
+    this.#pollTimer = setTimeout(() => void this.#poll(run), ms)
+  }
+
+  async #poll(run: number) {
+    const started = performance.now()
+    let frame: number[]
+    try {
+      frame = await this.#keyboard.liveTravel()
+    } catch (err) {
+      if (run !== this.#run) return
+      this.error = String(err)
+      this.#fallBack()
+      this.#later(run, RETRY_INTERVAL)
+      return
+    }
+    if (run !== this.#run) return
+    // it slept or lost the link: it may have forgotten the request
+    if (this.error !== null) this.#request(true)
+    this.error = null
+    // for keys that reported meanwhile, the report is newer than what was read
+    const newer = this.#reportedAt.map((at) => at >= started)
+    const moved = frame.some(
+      (d, i) => !newer[i] && Math.abs(d - (this.#frame[i] ?? 0)) > TOLERANCE,
+    )
+    if (this.pushed && moved && !newer.includes(true)) {
+      // keys moved without a report: the reports have stopped
+      this.#fallBack()
+      this.#request(true)
+    }
+    this.#frame = frame.map((d, i) => (newer[i] ? this.#frame[i] : d))
+    this.current = [...this.#frame]
+    this.#later(run, this.pushed ? RESYNC_INTERVAL : POLL_INTERVAL)
   }
 }
 

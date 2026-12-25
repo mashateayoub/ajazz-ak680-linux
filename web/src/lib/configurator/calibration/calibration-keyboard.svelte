@@ -21,7 +21,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import { liveTravelQueryContext } from "../queries/live-travel-query.svelte"
   import { calibrationStateContext } from "./state.svelte"
 
-  const { current: travel } = $derived(liveTravelQueryContext.get().travel)
+  const { current: travel } = $derived(liveTravelQueryContext.get())
   const calibration = calibrationStateContext.get()
   const full = mmToUnits(keyboardContext.get().metadata.travel.max)
   const DONE = Math.round(full * 0.85)
