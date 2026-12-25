@@ -94,10 +94,32 @@ const generated = import.meta.glob<{ default: unknown }>(
   },
 )
 
-/** Device descriptions found at build time (run tools/extract_layout.py first). */
+/**
+ * Device descriptions, generated from the vendor's app by
+ * tools/extract_layout.py. Present at build time if the app was built from
+ * source; release builds can't contain them and load the ones the installer
+ * generated (`loadKeyboards`).
+ */
 export const knownKeyboards: KeyboardMetadata[] = Object.values(generated).map(
   (m) => keyboardMetadataSchema.parse(m.default),
 )
+
+/** Where install-web.sh --release puts the description. */
+const INSTALLED = "/devices/ak680max.json"
+
+/** Call before anything else uses `knownKeyboards`. */
+export async function loadKeyboards(fetch: typeof globalThis.fetch) {
+  if (knownKeyboards.length > 0) return
+  try {
+    const res = await fetch(INSTALLED)
+    // servers of single-page apps answer unknown paths with index.html
+    if (!res.ok || !res.headers.get("content-type")?.includes("json")) return
+    knownKeyboards.push(keyboardMetadataSchema.parse(await res.json()))
+  } catch (err) {
+    // without one the app says so when connecting
+    console.error("Could not load the keyboard description:", err)
+  }
+}
 
 export function metadataForDeviceId(id: number) {
   return knownKeyboards.find((k) => k.deviceIds.includes(id))

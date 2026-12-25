@@ -94,7 +94,7 @@ export class DemoKeyboard implements Keyboard {
   }
 
   constructor(metadata = knownKeyboards[0]) {
-    if (!metadata) throw new Error("No keyboard description was built in.")
+    if (!metadata) throw new Error("The keyboard's layout is missing.")
     this.metadata = metadata
     this.#keymaps = [...Array(P.NUM_PROFILES)].map(() => [
       ...metadata.defaultMatrix,

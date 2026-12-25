@@ -79,6 +79,25 @@ keyboard straight from Chrome, Chromium, Edge or Brave with WebHID (USB cable or
 ajazz-config              # or "AJAZZ Config" in the app menu
 ```
 
+This builds the app, which needs Node.js 20.19+ or 22.12+ and npm. Without them,
+install a finished build from the
+[releases](https://github.com/mashateayoub/ajazz-ak680-linux/releases); the
+script is all you need for that, not the whole checkout:
+
+```sh
+./install-web.sh --release          # the latest, or e.g. --release v1.0.0
+```
+
+It checks the download against the release's SHA-256 hash. The keyboard's layout
+comes from AJAZZ's own app and so is not in a release: it is generated on your
+computer, from the official UI if `./install.sh` installed it, otherwise from the
+AJAZZ installer you add to the command (that needs `7z`, from `p7zip-full`, and
+`unzip` for a `.zip`).
+
+**To update**, run the same command again (after `git pull`, if you build it
+yourself). Then close the app and start it again; there is no need to clear
+Chrome's cache, as `ajazz-config` opens every new build under a new address.
+
 It installs to `~/.local/share/ajazz-config`, serves it on
 `http://127.0.0.1:4791` (user service `ajazz-config`), and opens it as an app
 window. Try it without a keyboard at `/demo`.
@@ -104,3 +123,11 @@ so both can stay installed. Don't run both apps at the same time.
 python3 -m unittest discover -s tests -v
 (cd web && npm test && npm run check)
 ```
+
+## Releases
+
+Pushing a tag such as `v1.0.0` runs
+[`release.yml`](.github/workflows/release.yml): it tests and builds the web app,
+packs it with [`tools/package_release.sh`](tools/package_release.sh) and attaches
+it to a GitHub release. The script refuses a build that has the generated layout
+in it, so run it from a clean checkout to make a release by hand.
