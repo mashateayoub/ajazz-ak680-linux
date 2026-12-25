@@ -87,7 +87,7 @@ window. Try it without a keyboard at `/demo`.
 |---|---|
 | Profiles | switch the active profile (4); export / import a profile as JSON |
 | Remap | base layer per profile, Fn layer; keyboard, media, mouse keys |
-| Performance | per-key actuation, release point, Rapid Trigger with separate press/release sensitivity, bottom dead zone; comfort/sensitive/gaming/custom preset |
+| Performance | per-key actuation, release point, Rapid Trigger with separate press/release sensitivity, bottom dead zone |
 | Advanced Keys | Snap Tap (SOCD) pairs, mod-tap keys, toggle keys |
 | Calibration | live key travel; rest-position and full-travel calibration |
 | Key Tester | live depth, press counter and chatter per key, switch types |
