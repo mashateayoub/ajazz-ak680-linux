@@ -227,8 +227,13 @@ device description.
 
 Behind the dongle, a write is only done about 200 ms after it was
 acknowledged: until then reads return the acknowledgement (all zeros) or the
-old value (measured 2026-12-25).  Wait until a read that echoes its header,
-such as the profile, is answered.
+old value (measured 2026-12-25).  Wait until the profile read, which echoes its
+header, is answered; a keymap read can echo its header and still carry the old
+keycode.
+
+About 1 % of the reads are answered with 64 zeros even without a write before
+them (5 of 600 on 2026-12-25).  A reply without a header that is all zeros has
+to be read again before it is believed.
 
 ### Per-key magnetism arrays (`MAGNETISM_BY_ARR`)
 
@@ -240,7 +245,7 @@ such as the profile, is answered.
 | 0 | actuation point | u16, 0.01 mm | array |
 | 1 | release point | u16, 0.01 mm | array |
 | 2 / 3 | Rapid Trigger press / release sensitivity | u16, 0.01 mm | array |
-| 4 | DKS start travel | u16 | one key per command |
+| 4 | DKS start travel | u16 | array; the vendor UI uses one key per command, which this firmware (0x0315) neither stores nor reads back |
 | 5 | MT hold time | u8 | one key per command |
 | 6 | bottom dead zone | u16, 0.01 mm | array |
 | 7 | key mode: 0 normal, 2 DKS, 3 MT, 4/5 TGL, 6 gamepad, 7 snap; bit 7 = Rapid Trigger | u8 | array |
@@ -264,7 +269,7 @@ vendor UI's order: keycodes, parameters, then the mode bytes.
 
 | mode | keycodes in sub-layers 0..3 | parameters |
 |---|---|---|
-| 2 DKS | up to four keys, 0 = unused | sub 4: start depth, u16 LE, 0.01 mm (vendor UI 0.50..2.50, default 0.70); sub 8: one flags byte per key |
+| 2 DKS | up to four keys, 0 = unused | sub 4 (array): start depth, 0.01 mm (vendor UI 0.50..2.50, default 0.70); sub 8: one flags byte per key |
 | 3 MT (mod-tap) | hold key, tap key, 0, 0 | sub 5: hold time, unit 10 ms, 1..100 (vendor default 20) |
 | 4 TGL (held down) / 5 TGL (repeated) | key, 0, 0, 0 | none |
 | 7 snap | unchanged | sub 9: matrix index of the other key |

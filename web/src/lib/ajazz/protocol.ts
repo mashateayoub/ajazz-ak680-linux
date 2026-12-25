@@ -57,7 +57,7 @@ export const Sub = {
   RELEASE: 1, // 抬起行程, u16 per key, 0.01 mm
   RT_PRESS: 2, // RT触发行程, u16 per key, 0.01 mm
   RT_RELEASE: 3, // RT抬起行程, u16 per key, 0.01 mm
-  DKS_START: 4, // 动态键程的起始行程, u16, one key per command
+  DKS_START: 4, // 动态键程的起始行程, u16 per key
   MT_TIME: 5, // MT的长按时间, u8, one key per command
   DEAD_ZONE: 6, // 死区 (bottom), u16 per key, 0.01 mm
   KEY_MODE: 7, // 按键模式, u8 per key
@@ -80,6 +80,7 @@ const U16_SUBS = new Set<number>([
   Sub.RELEASE,
   Sub.RT_PRESS,
   Sub.RT_RELEASE,
+  Sub.DKS_START,
   Sub.DEAD_ZONE,
   Sub.LIVE_TRAVEL,
   Sub.LIVE_VALUE,
@@ -151,6 +152,8 @@ export type Packet = {
   delay?: number
   /** the reply starts with an echo of the command header (msg[0]) */
   echo?: boolean
+  /** polled values: a wrong zero is gone with the next poll */
+  live?: boolean
 }
 
 const bit7 = (msg: number[], delay?: number): Packet => ({
@@ -162,12 +165,13 @@ const bit7 = (msg: number[], delay?: number): Packet => ({
 const echoed = (msg: number[]): Packet => ({ ...bit7(msg), echo: true })
 
 /**
- * True if `r` cannot be the reply to `p`: an echoing read came back without
- * its header and all zeros. That is the keyboard's acknowledgement of the
- * previous write, picked up before the real reply arrived.
+ * True if `r` may not be the reply to `p`: all zeros. A read that echoes its
+ * header can't be answered like that; for others it may be the stored values.
  */
 export const isStaleReply = (p: Packet, r: Uint8Array) =>
-  !!p.echo && r[0] !== p.msg[0] && r.subarray(0, 16).every((b) => b === 0)
+  p.echo
+    ? r[0] !== p.msg[0] && r.subarray(0, 16).every((b) => b === 0)
+    : r.every((b) => b === 0)
 
 export const getFirmwareVersion = () => bit7([CMD.GET_REV])
 export const decodeFirmwareVersion = (r: Uint8Array) => r[7] | (r[8] << 8)
@@ -269,8 +273,10 @@ export const arrayGeometry = (sub: number) =>
     : { width: 1, readPages: 2, writePages: 3, perWritePage: 56 }
 
 /** GET 229: [229, sub, 1, page] -> 64 raw bytes (32 u16 or 64 u8 values). */
-export const getArrayPage = (sub: number, page: number) =>
-  bit7([CMD.GET_MAGNETISM_BY_ARR, sub, 1, page])
+export const getArrayPage = (sub: number, page: number): Packet => ({
+  ...bit7([CMD.GET_MAGNETISM_BY_ARR, sub, 1, page]),
+  live: sub === Sub.LIVE_TRAVEL || sub === Sub.LIVE_VALUE,
+})
 
 export const decodeArray = (sub: number, pages: Uint8Array[]): number[] => {
   const all = concat(pages)
@@ -327,7 +333,7 @@ export const pagesFor = (sub: number, indices: number[]) => {
   )
 }
 
-/** Per-key form (subs 4, 5, 8, 9): [cmd, sub, 0, index, isLast, 0, 0, chk, data...]. */
+/** Per-key form (subs 5, 8, 9): [cmd, sub, 0, index, isLast, 0, 0, chk, data...]. */
 export const getKeyParam = (sub: number, index: number) =>
   bit7([CMD.GET_MAGNETISM_BY_ARR, sub, 0, index])
 export const setKeyParam = (

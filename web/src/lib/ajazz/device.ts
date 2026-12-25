@@ -60,6 +60,9 @@ export const TRAVEL_SUBS = {
 /** The keyboard is busy for 200 ms and more after a write. */
 const STALE_RETRIES = 10
 const STALE_WAIT = 30
+/** Replies without a header: confirms that the zeros are what is stored. */
+const EMPTY_RETRIES = 2
+const EMPTY_WAIT = 5
 
 /** Battery from one dongle status; `last` is the last fresh level, if any. */
 export function batteryFromStatus(
@@ -82,19 +85,21 @@ export class AjazzDevice {
   #writing = false
 
   private async q(p: P.Packet, link: Link = this.link): Promise<Uint8Array> {
-    // Replies without an echo of the header (arrays, macros) can't be told
-    // from the acknowledgement or from the values before the write: wait
-    // until a read that has one is answered.
-    if (!p.echo && this.#writing) await this.q(P.getProfile(), link)
+    // Until a write is done, reads return its acknowledgement or the values
+    // before it. The profile is answered only afterwards: wait for that.
+    const profile = p.msg[0] === P.CMD.GET_PROFILE
+    if (this.#writing && !profile) await this.q(P.getProfile(), link)
     let r = await link.query(p.msg, p.checksum, p.delay)
-    // A read right after a write can pick up the write's all-zero
-    // acknowledgement (seen as lighting "Off" after a colour change): ask
-    // again. Bounded, and the last reply is used if it never changes.
-    for (let i = 0; i < STALE_RETRIES && P.isStaleReply(p, r); i++) {
-      await sleep(STALE_WAIT)
+    // Now and then a read is answered with zeros only (seen as lighting "Off"
+    // after a colour change), or picks up the acknowledgement of a write: ask
+    // again. Bounded, and the last reply is used if it never changes. Without
+    // a header zeros can be the real values, so fewer tries have to do.
+    const tries = p.echo ? STALE_RETRIES : p.live ? 0 : EMPTY_RETRIES
+    for (let i = 0; i < tries && P.isStaleReply(p, r); i++) {
+      await sleep(p.echo ? STALE_WAIT : EMPTY_WAIT)
       r = await link.query(p.msg, p.checksum, p.delay)
     }
-    if (p.echo) this.#writing = false
+    if (profile) this.#writing = false
     return r
   }
 
@@ -361,6 +366,7 @@ export class AjazzDevice {
       await this.ensureProfile(l, profile)
       const modes = await this.readArray(P.Sub.KEY_MODE, l)
       const out: AdvancedKeys = new Array(P.MATRIX_SIZE).fill(null)
+      let starts: number[] | undefined
       for (const key of keys)
         out[key] = await decodeAdvancedKey(modes[key], {
           keycode: async (subLayer) =>
@@ -368,6 +374,8 @@ export class AjazzDevice {
               await this.q(P.getKeymapKey(profile, subLayer, key), l),
             ),
           param: (sub) => this.q(P.getKeyParam(sub, key), l),
+          start: async () =>
+            (starts ??= await this.readArray(P.Sub.DKS_START, l))[key],
         })
       await this.ensureProfile(l, profile)
       return out
@@ -411,6 +419,19 @@ export class AjazzDevice {
           await this.w(P.setKey(profile, subLayer, key, keycode), l)
         for (const [sub, data] of params)
           await this.w(P.setKeyParam(sub, key, data), l)
+      }
+      const dks = encoded.filter((e) => e.start !== undefined)
+      if (dks.length > 0) {
+        // the official app sends this one key at a time as well, but the
+        // AK680 MAX only stores it as an array
+        const starts = await this.readArray(P.Sub.DKS_START, l)
+        for (const { key, start } of dks) starts[key] = start!
+        const pages = P.pagesFor(
+          P.Sub.DKS_START,
+          dks.map((e) => e.key),
+        )
+        for (const p of P.setArrayPages(P.Sub.DKS_START, starts, pages))
+          await this.w(p, l)
       }
       const next = [...modes]
       for (const { key, mode } of encoded)

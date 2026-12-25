@@ -48,6 +48,8 @@ class FakeKeyboard implements Link {
   readonly wireless = false
   profile = 0
   modes = new Array<number>(MATRIX_SIZE).fill(0)
+  /** u16 LE per key */
+  starts = Array.from({ length: MATRIX_SIZE }, () => [50, 0]).flat()
   /** `sub:key` -> data */
   params: Record<string, number[]> = {}
   /** `slot:key` -> keycode */
@@ -65,6 +67,8 @@ class FakeKeyboard implements Link {
       m.slice(8).forEach((v, i) => {
         if (m[3] * 56 + i < MATRIX_SIZE) this.modes[m[3] * 56 + i] = v
       })
+    else if (m[0] === CMD.SET_MAGNETISM_BY_ARR && m[1] === Sub.DKS_START)
+      this.starts.splice(m[3] * 56, 56, ...m.slice(8, 8 + 56))
     else throw new Error(`unexpected write ${m}`)
   }
   async query(m: number[]) {
@@ -77,6 +81,8 @@ class FakeKeyboard implements Link {
         8,
       )
     } else if (m[2] === 0) r.set(this.params[`${m[1]}:${m[3]}`] ?? [])
+    else if (m[1] === Sub.DKS_START)
+      r.set(this.starts.slice(m[3] * 64, m[3] * 64 + 64))
     else r.set(this.modes.slice(m[3] * 64, m[3] * 64 + 64))
     return r
   }
@@ -146,6 +152,7 @@ describe("decodeAdvancedKey", () => {
     const read = {
       keycode: async () => Q,
       param: async () => new Uint8Array([21]),
+      start: async () => 50,
     }
     expect(await decodeAdvancedKey(RAPID_TRIGGER, read)).toBeNull()
     expect(await decodeAdvancedKey(0x87, read)).toEqual({
@@ -229,6 +236,7 @@ describe("AjazzDevice advanced keys", () => {
     await device.setAdvancedKeys(0, [{ key: 8, next: dks }], defaults)
     expect(kb.modes[8]).toBe(KeyMode.DKS)
     expect((await device.advancedKeys(0, [8]))[8]).toEqual(dks)
+    expect(kb.starts.slice(14, 20)).toEqual([50, 0, 1, 1, 50, 0])
     await device.setAdvancedKeys(0, [{ key: 8, next: null }], defaults)
     expect([0, 1, 2, 3].map((s) => kb.keymap[`${s}:8`])).toEqual([
       Q,
