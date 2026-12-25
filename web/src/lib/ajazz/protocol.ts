@@ -151,6 +151,8 @@ export type Packet = {
   delay?: number
   /** the reply starts with an echo of the command header (msg[0]) */
   echo?: boolean
+  /** polled values: a wrong zero is gone with the next poll */
+  live?: boolean
 }
 
 const bit7 = (msg: number[], delay?: number): Packet => ({
@@ -162,12 +164,13 @@ const bit7 = (msg: number[], delay?: number): Packet => ({
 const echoed = (msg: number[]): Packet => ({ ...bit7(msg), echo: true })
 
 /**
- * True if `r` cannot be the reply to `p`: an echoing read came back without
- * its header and all zeros. That is the keyboard's acknowledgement of the
- * previous write, picked up before the real reply arrived.
+ * True if `r` may not be the reply to `p`: all zeros. A read that echoes its
+ * header can't be answered like that; for others it may be the stored values.
  */
 export const isStaleReply = (p: Packet, r: Uint8Array) =>
-  !!p.echo && r[0] !== p.msg[0] && r.subarray(0, 16).every((b) => b === 0)
+  p.echo
+    ? r[0] !== p.msg[0] && r.subarray(0, 16).every((b) => b === 0)
+    : r.every((b) => b === 0)
 
 export const getFirmwareVersion = () => bit7([CMD.GET_REV])
 export const decodeFirmwareVersion = (r: Uint8Array) => r[7] | (r[8] << 8)
@@ -269,8 +272,10 @@ export const arrayGeometry = (sub: number) =>
     : { width: 1, readPages: 2, writePages: 3, perWritePage: 56 }
 
 /** GET 229: [229, sub, 1, page] -> 64 raw bytes (32 u16 or 64 u8 values). */
-export const getArrayPage = (sub: number, page: number) =>
-  bit7([CMD.GET_MAGNETISM_BY_ARR, sub, 1, page])
+export const getArrayPage = (sub: number, page: number): Packet => ({
+  ...bit7([CMD.GET_MAGNETISM_BY_ARR, sub, 1, page]),
+  live: sub === Sub.LIVE_TRAVEL || sub === Sub.LIVE_VALUE,
+})
 
 export const decodeArray = (sub: number, pages: Uint8Array[]): number[] => {
   const all = concat(pages)
