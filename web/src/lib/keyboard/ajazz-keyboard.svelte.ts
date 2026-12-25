@@ -328,6 +328,14 @@ export class AjazzKeyboard implements Keyboard {
     return this.device.setMacro(index, macro)
   }
 
+  getPicture(index: number) {
+    return this.device.picture(index)
+  }
+
+  setPicture(index: number, picture: P.Picture) {
+    return this.device.setPicture(index, picture)
+  }
+
   getLighting() {
     return this.device.lighting()
   }

@@ -21,6 +21,7 @@ import { globalStateContext } from "../context.svelte"
 import { advancedQueryContext } from "./advanced-query.svelte"
 import { keymapQueryContext } from "./keymap-query.svelte"
 import { macroQueryContext } from "./macro-query.svelte"
+import { pictureQueryContext } from "./picture-query.svelte"
 import { settingsQueryContext } from "./settings-query.svelte"
 import { pendingChangesContext } from "./staged.svelte"
 import { travelQueryContext } from "./travel-query.svelte"
@@ -38,6 +39,7 @@ export class ProfileQuery {
   #travelQuery = travelQueryContext.get()
   #advancedQuery = advancedQueryContext.get()
   #macroQuery = macroQueryContext.get()
+  #pictureQuery = pictureQueryContext.get()
   #settingsQuery = settingsQueryContext.get()
   #pending = pendingChangesContext.get()
 
@@ -171,6 +173,7 @@ export class ProfileQuery {
       this.#travelQuery.mode,
       this.#advancedQuery.keys,
       ...(this.#macroQuery.wanted ? [this.#macroQuery.macros] : []),
+      ...(this.#pictureQuery.wanted ? [this.#pictureQuery.pictures] : []),
       this.#settingsQuery.lighting,
       this.#settingsQuery.sleep,
       this.#settingsQuery.options,

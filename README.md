@@ -92,11 +92,8 @@ window. Try it without a keyboard at `/demo`.
 | Macros | record or build macros of keys and mouse buttons, with the pause after every step; play them N times, while held or until pressed again |
 | Calibration | live key travel; rest-position and full-travel calibration |
 | Key Tester | live depth, press counter and chatter per key, switch types |
-| Lighting | 19 effects plus off, brightness, speed, direction, colour or rainbow |
+| Lighting | 19 effects plus off, brightness, speed, direction, colour or rainbow; five custom pictures with a colour for every key |
 | Settings | Windows/macOS mode, anti-mistouch, RT stability, sleep timers, battery, factory reset |
-
-Not yet in the web app: per-key RGB pictures. Use the official UI for those for
-now.
 
 While the official UI is closed, the driver service doesn't touch the keyboard,
 so both can stay installed. Don't run both apps at the same time.

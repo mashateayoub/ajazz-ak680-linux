@@ -197,6 +197,7 @@ checksum unless noted; byte 0 is the command, `SET` = n, `GET` = n | 0x80.
 | options | 9 / 137 | `[9, os (0 win, 1 mac, 2 ios, 3 android), fnIndex, antiTouch, RTStab 0..4]` |
 | keymap | 10 / 138 | read one key `[138, profile, index, 0, sub-layer]` → keycode at reply bytes 8..11 (reply echoes the header; verified on hardware); whole pages of 16 keycodes `[138, profile, 255, page 0..7, sub-layer]`, raw data without a header; write one key: `[10, profile, index, 0, 0, 1, sub-layer, chk, k0, k1, k2, k3]` |
 | macro | 11 / 139 | read `[139, n, page 0..3]`; write `[11, n, page, 56, last, 0, 0, chk]` + 56 bytes |
+| custom picture | 12 / 140 | R, G, B of matrix slots 0..125. Read `[140, picture 0..4, 255, page 0..5]` → 64 raw bytes; write `[12, picture, 255, page 0..6, 56 (42 on the last), last, 0, chk]` + colours; one key: `[12, picture, index, 0, 0, 0, 0, chk, R, G, B]`. Shown by lighting mode 13, picture number in the high nibble of the option byte. From the vendor code |
 | Fn layer | 16 / 144 | read one key `[144, os, fnIndex, index]` → keycode at bytes 8..11 (verified); write `[16, os (0 win, 1 mac, 2 android, 3 ios), fnIndex, index, …, k0..k3 at 8..11]` |
 | sleep | 17 / 145 | u16 LE seconds at bytes 8, 10, 12, 14: BT, 2.4 GHz, BT deep, 2.4 GHz deep (0 = never) |
 | live travel push | 27 | `[27, on]`; reports arrive as vendor events (see above) |

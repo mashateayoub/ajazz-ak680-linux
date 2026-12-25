@@ -16,17 +16,23 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 <script lang="ts">
   import {
     LIGHT_EFFECTS,
+    LIGHT_MODE_PICTURE,
     MAX_BRIGHTNESS,
     MAX_SPEED,
     type Lighting,
+    type Rgb,
   } from "$lib/ajazz/protocol"
+  import ColorPicker from "$lib/components/color-picker.svelte"
   import CommitSlider from "$lib/components/commit-slider.svelte"
   import FixedScrollArea from "$lib/components/fixed-scroll-area.svelte"
   import * as KeyboardEditor from "$lib/components/keyboard-editor"
   import Switch from "$lib/components/switch.svelte"
+  import { Button } from "$lib/components/ui/button"
   import * as ToggleGroup from "$lib/components/ui/toggle-group"
   import type { WithoutChildren } from "$lib/utils"
   import type { ComponentProps } from "svelte"
+  import { displayLayoutContext, globalStateContext } from "../context.svelte"
+  import { pictureQueryContext } from "../queries/picture-query.svelte"
   import { settingsQueryContext } from "../queries/settings-query.svelte"
   import LightingPreview from "./lighting-preview.svelte"
 
@@ -34,7 +40,30 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     ...props
   }: WithoutChildren<ComponentProps<typeof KeyboardEditor.Root>> = $props()
 
-  const SWATCHES: [number, number, number][] = [
+  const settingsQuery = settingsQueryContext.get()
+  const globalState = globalStateContext.get()
+  const layout = displayLayoutContext.get()
+  const { current: lighting } = $derived(settingsQuery.lighting)
+  const shown = $derived(LIGHT_EFFECTS.find((e) => e.mode === lighting?.mode))
+
+  const update = (patch: Partial<Lighting>) =>
+    lighting && settingsQuery.setLighting({ ...lighting, ...patch })
+
+  const ready = $derived(settingsQuery.lightingReady)
+
+  // ---- custom pictures: click or drag over keys to colour them ----------------
+  const pictureQuery = pictureQueryContext.get()
+  const showsPicture = $derived(ready && lighting?.mode === LIGHT_MODE_PICTURE)
+  $effect(() => {
+    if (globalState.tab === "lighting" && showsPicture)
+      pictureQuery.wanted = true
+  })
+  const picture = $derived(
+    showsPicture
+      ? pictureQuery.pictures.current?.[lighting!.option]
+      : undefined,
+  )
+  const BRUSHES: Rgb[] = [
     [255, 0, 0],
     [255, 96, 0],
     [255, 208, 0],
@@ -44,23 +73,12 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     [160, 0, 255],
     [255, 0, 160],
     [255, 255, 255],
+    [0, 0, 0],
   ]
-
-  const settingsQuery = settingsQueryContext.get()
-  const { current: lighting } = $derived(settingsQuery.lighting)
-  const shown = $derived(LIGHT_EFFECTS.find((e) => e.mode === lighting?.mode))
-
-  const update = (patch: Partial<Lighting>) =>
-    lighting && settingsQuery.setLighting({ ...lighting, ...patch })
-
-  const toHex = (rgb: number[]) =>
-    "#" + rgb.map((c) => c.toString(16).padStart(2, "0")).join("")
-  const fromHex = (hex: string): Lighting["rgb"] => [
-    parseInt(hex.slice(1, 3), 16),
-    parseInt(hex.slice(3, 5), 16),
-    parseInt(hex.slice(5, 7), 16),
-  ]
-  const ready = $derived(settingsQuery.lightingReady)
+  let brush: Rgb = $state([255, 0, 0])
+  const paint = (keys: number[]) =>
+    lighting && pictureQuery.paint(lighting.option, keys, brush)
+  const allKeys = layout.displayKeys.map(({ key }) => key)
 
   // radio-group keyboard pattern: one Tab stop, arrows move and select
   const activeIndex = $derived(
@@ -84,11 +102,19 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 <KeyboardEditor.Root {...props}>
   <KeyboardEditor.Pane>
-    <LightingPreview {lighting} />
+    <LightingPreview
+      {lighting}
+      onPaint={picture ? (key) => paint([key]) : undefined}
+      {picture}
+    />
     <KeyboardEditor.Menubar>
       <span class="text-xs text-muted-foreground">
-        Preview: the keyboard draws its own animation, which can differ.
-        Lighting belongs to the active profile.
+        {#if showsPicture}
+          Click or drag over keys to colour them.
+        {:else}
+          Preview: the keyboard draws its own animation, which can differ.
+          Lighting belongs to the active profile.
+        {/if}
       </span>
       <KeyboardEditor.LayoutDialog />
     </KeyboardEditor.Menubar>
@@ -144,7 +170,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
               <span
                 class="font-display text-xs font-semibold tracking-[0.12em] uppercase"
               >
-                {shown.mode === 13 ? "Picture" : "Direction"}
+                {shown.mode === LIGHT_MODE_PICTURE ? "Picture" : "Direction"}
               </span>
               <ToggleGroup.Root
                 bind:value={
@@ -163,7 +189,45 @@ this program. If not, see <https://www.gnu.org/licenses/>.
             </div>
           {/if}
 
-          {#if shown.mode !== 13}
+          {#if shown.mode === LIGHT_MODE_PICTURE}
+            {#if picture}
+              <ColorPicker
+                label="Paint with"
+                onChange={(c) => (brush = c)}
+                swatches={BRUSHES}
+                value={brush}
+              />
+              <div>
+                <Button
+                  onclick={() => paint(allKeys)}
+                  size="sm"
+                  variant="outline">Colour all keys</Button
+                >
+              </div>
+              <p class="text-xs text-muted-foreground">
+                The five pictures are shared by all profiles.
+              </p>
+            {:else if pictureQuery.pictures.current}
+              <p class="text-sm text-muted-foreground">
+                Choose one of the pictures.
+              </p>
+            {:else if pictureQuery.pictures.error}
+              <p class="text-sm text-destructive">
+                Could not read the pictures.
+              </p>
+              <div>
+                <Button
+                  onclick={() => pictureQuery.staged.refresh()}
+                  size="sm"
+                  variant="outline">Try again</Button
+                >
+              </div>
+            {:else}
+              <p class="text-sm text-muted-foreground" role="status">
+                Reading the pictures…
+              </p>
+            {/if}
+          {:else}
             <CommitSlider
               accent="var(--signal)"
               bind:committed={
@@ -199,42 +263,10 @@ this program. If not, see <https://www.gnu.org/licenses/>.
               title="Rainbow"
             />
             {#if !lighting.rainbow}
-              <div class="flex flex-col gap-2">
-                <span
-                  class="font-display text-xs font-semibold tracking-[0.12em] uppercase"
-                >
-                  Colour
-                </span>
-                <div class="flex flex-wrap items-center gap-2">
-                  {#each SWATCHES as sw (sw.join())}
-                    {@const on = sw.every((c, i) => c === lighting.rgb[i])}
-                    <button
-                      aria-label="colour {toHex(sw)}"
-                      class="size-7 rounded-md border border-white/10 transition-transform hover:scale-110 {on
-                        ? 'ring-2 ring-foreground ring-offset-2 ring-offset-background'
-                        : ''}"
-                      onclick={() => update({ rgb: sw })}
-                      style:background={toHex(sw)}
-                      style:box-shadow="0 0 12px -3px {toHex(sw)}"
-                    ></button>
-                  {/each}
-                  <label
-                    class="relative size-7 cursor-pointer overflow-hidden rounded-md border bg-[conic-gradient(red,yellow,lime,cyan,blue,magenta,red)]"
-                    title="Custom colour"
-                  >
-                    <input
-                      class="absolute inset-0 cursor-pointer opacity-0"
-                      oninput={(e) =>
-                        update({ rgb: fromHex(e.currentTarget.value) })}
-                      type="color"
-                      value={toHex(lighting.rgb)}
-                    />
-                  </label>
-                  <span class="ml-1 readout text-xs text-muted-foreground">
-                    {toHex(lighting.rgb).toUpperCase()}
-                  </span>
-                </div>
-              </div>
+              <ColorPicker
+                onChange={(rgb) => update({ rgb })}
+                value={lighting.rgb}
+              />
             {/if}
           {/if}
         {:else if lighting?.mode === 0}
