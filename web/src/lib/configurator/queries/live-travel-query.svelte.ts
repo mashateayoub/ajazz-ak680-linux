@@ -56,7 +56,8 @@ export class LiveTravelQuery {
   #run = 0
   #frame: number[] = []
   #dirty = false
-  #lastReport = -Infinity
+  /** When each key last reported. */
+  #reportedAt = new Array<number>(MATRIX_SIZE).fill(-Infinity)
   #pollTimer: ReturnType<typeof setTimeout> | undefined
   #frameTimer: ReturnType<typeof setTimeout> | undefined
   #unsubscribe: (() => void) | undefined
@@ -107,7 +108,7 @@ export class LiveTravelQuery {
 
   #onEvent(e: VendorEvent) {
     if (e.type !== "travel" || e.key >= MATRIX_SIZE) return
-    this.#lastReport = performance.now()
+    this.#reportedAt[e.key] = performance.now()
     if (this.#frame.length === 0) this.#frame = new Array(MATRIX_SIZE).fill(0)
     this.#frame[e.key] = e.travel
     this.#dirty = true
@@ -159,19 +160,18 @@ export class LiveTravelQuery {
     // it slept or lost the link: it may have forgotten the request
     if (this.error !== null) this.#request(true)
     this.error = null
-    // a report that came in meanwhile is newer than what was read
-    if (this.#lastReport < started) {
-      if (
-        this.pushed &&
-        frame.some((d, i) => Math.abs(d - this.#frame[i]) > TOLERANCE)
-      ) {
-        // it moved without a report: the reports have stopped
-        this.#fallBack()
-        this.#request(true)
-      }
-      this.#frame = [...frame]
-      this.current = frame
+    // for keys that reported meanwhile, the report is newer than what was read
+    const newer = this.#reportedAt.map((at) => at >= started)
+    const moved = frame.some(
+      (d, i) => !newer[i] && Math.abs(d - (this.#frame[i] ?? 0)) > TOLERANCE,
+    )
+    if (this.pushed && moved && !newer.includes(true)) {
+      // keys moved without a report: the reports have stopped
+      this.#fallBack()
+      this.#request(true)
     }
+    this.#frame = frame.map((d, i) => (newer[i] ? this.#frame[i] : d))
+    this.current = [...this.#frame]
     this.#later(run, this.pushed ? RESYNC_INTERVAL : POLL_INTERVAL)
   }
 }
