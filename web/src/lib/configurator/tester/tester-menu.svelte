@@ -32,7 +32,8 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   const { metadata } = keyboard
   const tester = keyTesterContext.get()
   const liveQuery = liveTravelQueryContext.get()
-  const { current: travel } = $derived(travelQueryContext.get().travel)
+  const travelQuery = travelQueryContext.get()
+  const travel = $derived(travelQuery.applied)
   const full = mmToUnits(metadata.travel.max)
 
   const allKeys = $derived(
