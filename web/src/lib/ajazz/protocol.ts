@@ -97,6 +97,22 @@ export const KeyMode = {
   SNAP: 7,
 } as const
 export type KeyMode = (typeof KeyMode)[keyof typeof KeyMode]
+/**
+ * Sub.SWITCH_TYPE values, as named (in English) by the official UI. The
+ * keyboard doesn't detect the switch: it is set there after a swap.
+ */
+export const SWITCH_TYPES = [
+  "Outdo",
+  "Jade",
+  "Magnetic Jade Pro",
+  "Magnetic Jade Gaming",
+  "Heavenly King",
+  "Magneto",
+  "Ketai",
+] as const
+export const switchName = (type: number) =>
+  SWITCH_TYPES[type] ?? `Unknown (${type})`
+
 /** Bit 7 of the key-mode byte enables Rapid Trigger. */
 export const RAPID_TRIGGER = 0x80
 

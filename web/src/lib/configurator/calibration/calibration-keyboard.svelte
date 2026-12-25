@@ -19,12 +19,12 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import { displayTravel, mmToUnits } from "$lib/distance"
   import { keyboardContext } from "$lib/keyboard"
   import { liveTravelQueryContext } from "../queries/live-travel-query.svelte"
-  import { calibrationStateContext } from "./state.svelte"
+  import { calibrationStateContext, FULL_TRAVEL_SHARE } from "./state.svelte"
 
   const { current: travel } = $derived(liveTravelQueryContext.get())
   const calibration = calibrationStateContext.get()
   const full = mmToUnits(keyboardContext.get().metadata.travel.max)
-  const DONE = Math.round(full * 0.85)
+  const DONE = Math.round(full * FULL_TRAVEL_SHARE)
 
   $effect(() => calibration.record(travel))
 </script>

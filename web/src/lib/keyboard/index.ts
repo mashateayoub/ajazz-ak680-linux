@@ -113,6 +113,8 @@ export type KeyboardAction = {
    */
   onEvent(listener: (event: VendorEvent) => void): () => void
   setTravelReports(on: boolean): Promise<void>
+  /** Switch type per matrix slot (`SWITCH_TYPES`). */
+  getSwitchTypes(): Promise<number[]>
   calibrateRest(on: boolean): Promise<void>
   calibrateTravel(on: boolean): Promise<void>
 

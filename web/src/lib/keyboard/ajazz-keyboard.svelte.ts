@@ -288,6 +288,10 @@ export class AjazzKeyboard implements Keyboard {
     return this.device.liveTravel()
   }
 
+  getSwitchTypes() {
+    return this.device.switchTypes()
+  }
+
   calibrateRest(on: boolean) {
     return this.device.calibrateRest(on)
   }
