@@ -85,7 +85,7 @@ window. Try it without a keyboard at `/demo`.
 
 | tab | what it does |
 |---|---|
-| Profiles | switch the active profile (4); export / import a profile as JSON |
+| Profiles | switch the active profile (4); export / import a profile as JSON; back up and restore the whole keyboard (all profiles, Fn layers, macros, pictures, settings) as one file |
 | Remap | base layer per profile, Fn layer; keyboard, media, mouse keys |
 | Performance | per-key actuation, release point, Rapid Trigger with separate press/release sensitivity, bottom dead zone; comfort/sensitive/gaming/custom preset |
 | Advanced Keys | Snap Tap (SOCD) pairs, mod-tap, toggle and Dynamic Keystroke (DKS) keys |

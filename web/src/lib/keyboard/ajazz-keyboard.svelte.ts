@@ -219,11 +219,26 @@ export class AjazzKeyboard implements Keyboard {
     return this.device.battery()
   }
 
+  /** One request per key: read only the keys that exist on this keyboard. */
+  get #keys() {
+    return this.metadata.layout.keymap.flat().map(({ key }) => key)
+  }
+
+  getBaseLayer(profile: number) {
+    return this.device.keymap(profile, 0, this.#keys)
+  }
+
+  getFnLayer({ os, fnIndex }: FnContext) {
+    return this.device.fnLayer(os, fnIndex, this.#keys)
+  }
+
+  setFnKey({ os, fnIndex }: FnContext, key: number, keycode: P.Keycode) {
+    return this.device.setFnKey(os, fnIndex, key, keycode)
+  }
+
   async getKeymap(p: { profile: number; fn?: FnContext; keys?: number[] }) {
     const { profile, fn } = p
-    // one request per key: read only the keys that exist on this keyboard
-    const keys =
-      p.keys ?? this.metadata.layout.keymap.flat().map(({ key }) => key)
+    const keys = p.keys ?? this.#keys
     const base = await this.device.keymap(profile, 0, keys)
     const ctx = fn ?? (await this.device.keyboardOptions())
     const fnLayer = await this.device.fnLayer(ctx.os, ctx.fnIndex, keys)
@@ -279,10 +294,7 @@ export class AjazzKeyboard implements Keyboard {
   }
 
   getAdvancedKeys(profile: number) {
-    return this.device.advancedKeys(
-      profile,
-      this.metadata.layout.keymap.flat().map(({ key }) => key),
-    )
+    return this.device.advancedKeys(profile, this.#keys)
   }
 
   setAdvancedKeys(

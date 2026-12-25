@@ -22,7 +22,7 @@ import type { KeyTravel } from "$lib/ajazz/device"
 import type { VendorEvent } from "$lib/ajazz/events"
 import { decodeMacro, encodeMacro, type Macro } from "$lib/ajazz/macros"
 import * as P from "$lib/ajazz/protocol"
-import { LAYER_FN, type Keyboard } from "."
+import { LAYER_FN, type FnContext, type Keyboard } from "."
 import { knownKeyboards, type KeyboardMetadata } from "./metadata"
 
 const defaultTravel = (): KeyTravel => ({
@@ -48,7 +48,13 @@ export class DemoKeyboard implements Keyboard {
 
   #profile = 0
   #keymaps: P.Keycode[][]
-  #fn: P.Keycode[] = new Array(P.MATRIX_SIZE).fill(P.KC_NONE)
+  #fnLayers = {
+    win: new Array<P.Keycode>(P.MATRIX_SIZE).fill(P.KC_NONE),
+    mac: new Array<P.Keycode>(P.MATRIX_SIZE).fill(P.KC_NONE),
+  }
+  #fnLayer(os: P.FnOs) {
+    return this.#fnLayers[os === "win" ? "win" : "mac"]
+  }
   #travel: KeyTravel[][]
   #advanced: AdvancedKeys[]
   #mode: P.MagnetismMode = {
@@ -166,7 +172,16 @@ export class DemoKeyboard implements Keyboard {
   }
 
   async getKeymap({ profile }: { profile: number }) {
-    return [[...this.#keymaps[profile]], [...this.#fn]]
+    return [[...this.#keymaps[profile]], [...this.#fnLayer(this.#options.os)]]
+  }
+  async getBaseLayer(profile: number) {
+    return [...this.#keymaps[profile]]
+  }
+  async getFnLayer({ os }: FnContext) {
+    return [...this.#fnLayer(os)]
+  }
+  async setFnKey({ os }: FnContext, key: number, keycode: P.Keycode) {
+    this.#fnLayer(os)[key] = keycode
   }
   async setKey(p: {
     profile: number
@@ -174,7 +189,7 @@ export class DemoKeyboard implements Keyboard {
     key: number
     keycode: P.Keycode
   }) {
-    if (p.layer === LAYER_FN) this.#fn[p.key] = p.keycode
+    if (p.layer === LAYER_FN) this.#fnLayer(this.#options.os)[p.key] = p.keycode
     else this.#keymaps[p.profile][p.key] = p.keycode
   }
 
