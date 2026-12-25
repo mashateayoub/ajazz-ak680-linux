@@ -14,7 +14,7 @@
  */
 /** Pure helpers for recording macros and for staged edits to them. */
 
-import type { Macro, MacroEvent } from "$lib/ajazz/macros"
+import { MACRO_MAX_DELAY, type Macro, type MacroEvent } from "$lib/ajazz/macros"
 import { sameValue } from "./staged.svelte"
 
 /** null = empty; "unknown" = made elsewhere, can't be shown or edited. */
@@ -93,9 +93,13 @@ export class MacroRecorder {
   #closeLast(time: number) {
     const last = this.events.at(-1)
     if (!last || this.#last === null || this.delay !== null) return
-    last.delay = Math.min(
-      0xffff,
-      Math.max(MIN_GAP, Math.round(time - this.#last)),
-    )
+    let rest = Math.max(MIN_GAP, Math.round(time - this.#last))
+    last.delay = Math.min(MACRO_MAX_DELAY, rest)
+    // longer than one event can hold: the rest as pauses of their own
+    while ((rest -= MACRO_MAX_DELAY) > 0)
+      this.events.push({
+        type: "pause",
+        delay: Math.min(MACRO_MAX_DELAY, rest),
+      })
   }
 }
