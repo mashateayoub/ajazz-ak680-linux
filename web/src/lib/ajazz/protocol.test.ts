@@ -20,7 +20,7 @@ describe("command layouts (from the vendor bundle)", () => {
   })
 
   it("keymap read: [138, 4 * profile + sub-layer, key]", () => {
-    expect(P.getKeymapKey(P.keymapSlot(2, 1), 7).msg).toEqual([138, 9, 7])
+    expect(P.getKeymapKey(2, 1, 7).msg).toEqual([138, 2, 7, 0, 1])
   })
 
   it("decodes single-key replies captured from the AK680 MAX", () => {
@@ -171,6 +171,7 @@ function fakeKeyboard() {
     async query(msg) {
       const m = Array.from(msg)
       const r = new Uint8Array(64)
+      if (m[0] === P.CMD.GET_PROFILE) r[0] = m[0]
       if (m[0] === P.CMD.GET_MAGNETISM_BY_ARR) {
         const { width } = P.arrayGeometry(m[1])
         const arr = arrays.get(m[1]) ?? new Array(128).fill(0)

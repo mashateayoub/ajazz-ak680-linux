@@ -51,7 +51,7 @@ const reply = (...bytes: number[]) => {
 }
 
 describe("stale write acknowledgements", () => {
-  it("are recognised only for reads that echo their header", () => {
+  it("are replies of zeros only", () => {
     expect(isStaleReply(getLighting(), reply())).toBe(true)
     expect(isStaleReply(getLighting(), reply(135, 0, 4))).toBe(false)
   })
@@ -67,6 +67,84 @@ describe("stale write acknowledgements", () => {
     const link = new QueueLink([])
     const device = new AjazzDevice(new SerialLink(link))
     expect((await device.lighting()).mode).toBe(0)
-    expect(link.queries).toBe(4)
+    expect(link.queries).toBe(11)
+  })
+})
+
+describe("reads after a write", () => {
+  /** Answers with zeros until `busy` queries after a write have passed. */
+  class BusyLink implements Link {
+    readonly wireless = true
+    asked: number[] = []
+    #busy = 0
+    async control() {}
+    async write() {
+      this.#busy = 3
+    }
+    async query(msg: number[]) {
+      this.asked.push(msg[0])
+      if (this.#busy > 0) {
+        this.#busy--
+        return reply()
+      }
+      return msg[0] === 132 ? reply(132, 1) : reply(...Array(64).fill(7))
+    }
+  }
+
+  it("wait until the keyboard answers before reading an array", async () => {
+    const link = new BusyLink()
+    const device = new AjazzDevice(new SerialLink(link))
+    await device.setProfile(1)
+    expect((await device.array(7)).every((v) => v === 7)).toBe(true)
+    // asked for the profile until it replied, then the two pages
+    expect(link.asked).toEqual([132, 132, 132, 132, 229, 229])
+    await device.array(7)
+    expect(link.asked).toHaveLength(8) // nothing written: no extra read
+  })
+
+  it("wait even if a profile read was under way during the write", async () => {
+    const link = new BusyLink()
+    const device = new AjazzDevice(new SerialLink(link))
+    // its answer comes before the write, so it says nothing about it
+    const poll = device.profile()
+    const write = device.setProfile(1)
+    const read = device.array(7)
+    await Promise.all([poll, write])
+    expect((await read).every((v) => v === 7)).toBe(true)
+    expect(link.asked).toEqual([132, 132, 132, 132, 132, 229, 229])
+  })
+
+  it("wait for reads that echo their header too", async () => {
+    const link = new BusyLink()
+    const device = new AjazzDevice(new SerialLink(link))
+    await device.setKey(1, 2, 0, 0x1e00)
+    await device.keymap(1, 2, [0])
+    expect(link.asked).toEqual([132, 132, 132, 132, 138])
+  })
+})
+
+describe("a lost reply", () => {
+  const page = (value: number) => new Uint8Array(64).fill(value)
+
+  it("isn't taken for an array of zeros", async () => {
+    const link = new QueueLink([page(7), page(0), page(8)])
+    const modes = await new AjazzDevice(new SerialLink(link)).array(7)
+    expect(modes.slice(63, 65)).toEqual([7, 8])
+  })
+
+  it("doesn't change the other keys of a page that is written back", async () => {
+    const link = new QueueLink([page(7), page(0), page(8)])
+    const written: number[] = []
+    link.write = async (msg?: ArrayLike<number>) => {
+      written.push(...Array.from(msg!).slice(8))
+    }
+    await new AjazzDevice(new SerialLink(link)).patchArray(7, [70], 1)
+    expect(written.filter((v) => v === 0)).toHaveLength(0)
+  })
+
+  it("is asked for again only a few times: zeros may be stored", async () => {
+    const link = new QueueLink([])
+    await new AjazzDevice(new SerialLink(link)).array(7)
+    expect(link.queries).toBe(6)
   })
 })

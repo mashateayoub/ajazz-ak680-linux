@@ -42,8 +42,12 @@ export const TRAVEL_SUBS = {
   mode: P.Sub.KEY_MODE,
 } as const satisfies Record<keyof KeyTravel, number>
 
-const STALE_RETRIES = 3
+/** The keyboard is busy for 200 ms and more after a write. */
+const STALE_RETRIES = 10
 const STALE_WAIT = 30
+/** Replies without a header: confirms that the zeros are what is stored. */
+const EMPTY_RETRIES = 2
+const EMPTY_WAIT = 5
 
 /** Battery from one dongle status; `last` is the last fresh level, if any. */
 export function batteryFromStatus(
@@ -62,19 +66,42 @@ export function batteryFromStatus(
 export class AjazzDevice {
   constructor(readonly link: SerialLink) {}
 
-  private async q(p: P.Packet, link: Link = this.link) {
+  /**
+   * A write was sent and no reply since has shown that it is done. Only used
+   * while holding the link, so it follows the order of the traffic.
+   */
+  #writing = false
+
+  /** Send a query; `link` is the batch's link when called within one. */
+  private q(p: P.Packet, link?: Link): Promise<Uint8Array> {
+    return link ? this.query(p, link) : this.link.batch((l) => this.query(p, l))
+  }
+
+  private w(p: P.Packet, link?: Link): Promise<void> {
+    return link ? this.write(p, link) : this.link.batch((l) => this.write(p, l))
+  }
+
+  private async query(p: P.Packet, link: Link): Promise<Uint8Array> {
+    // Until a write is done, reads return its acknowledgement or the values
+    // before it. The profile is answered only afterwards: wait for that.
+    const profile = p.msg[0] === P.CMD.GET_PROFILE
+    if (this.#writing && !profile) await this.query(P.getProfile(), link)
     let r = await link.query(p.msg, p.checksum, p.delay)
-    // A read right after a write can pick up the write's all-zero
-    // acknowledgement (seen as lighting "Off" after a colour change): ask
-    // again. Bounded, and the last reply is used if it never changes.
-    for (let i = 0; i < STALE_RETRIES && P.isStaleReply(p, r); i++) {
-      await sleep(STALE_WAIT)
+    // Now and then a read is answered with zeros only (seen as lighting "Off"
+    // after a colour change), or picks up the acknowledgement of a write: ask
+    // again. Bounded, and the last reply is used if it never changes. Without
+    // a header zeros can be the real values, so fewer tries have to do.
+    const tries = p.echo ? STALE_RETRIES : p.live ? 0 : EMPTY_RETRIES
+    for (let i = 0; i < tries && P.isStaleReply(p, r); i++) {
+      await sleep(p.echo ? STALE_WAIT : EMPTY_WAIT)
       r = await link.query(p.msg, p.checksum, p.delay)
     }
+    if (profile && !P.isStaleReply(p, r)) this.#writing = false
     return r
   }
 
-  private w(p: P.Packet, link: Link = this.link) {
+  private write(p: P.Packet, link: Link) {
+    this.#writing = true
     return link.write(p.msg, p.checksum, p.delay)
   }
 
@@ -124,17 +151,18 @@ export class AjazzDevice {
 
   // ---- keymap -------------------------------------------------------------------
 
-  /** Read `indices` (default: every matrix slot) of a keymap slot, one key per request. */
+  /** Read `indices` (default: every matrix slot) of a layer, one key per request. */
   async keymap(
     profile: number,
     subLayer = 0,
     indices: number[] = [...Array(P.MATRIX_SIZE).keys()],
   ): Promise<P.Keycode[]> {
-    const slot = P.keymapSlot(profile, subLayer)
     return this.link.batch(async (l) => {
       const out = new Array<P.Keycode>(P.MATRIX_SIZE).fill(P.KC_NONE)
       for (const i of indices)
-        out[i] = P.decodeKeyReply(await this.q(P.getKeymapKey(slot, i), l))
+        out[i] = P.decodeKeyReply(
+          await this.q(P.getKeymapKey(profile, subLayer, i), l),
+        )
       return out
     })
   }
@@ -214,11 +242,6 @@ export class AjazzDevice {
   }
 
   /**
-   * Set `value` for the keys in `indices`: read the array fresh, change those
-   * keys, write back only the pages that differ (one uninterrupted batch, so
-   * every other key keeps its current setting).
-   */
-  /**
    * Inside a batch: fail if the keyboard's active profile isn't `expected`.
    * Travel, preset and lighting writes always hit the active profile, so the
    * check must share the batch with the writes.
@@ -233,6 +256,11 @@ export class AjazzDevice {
     }
   }
 
+  /**
+   * Set `value` for the keys in `indices`: read the array fresh, change those
+   * keys, write back only the pages that differ (one uninterrupted batch, so
+   * every other key keeps its current setting).
+   */
   async patchArray(
     sub: number,
     indices: number[],
