@@ -39,6 +39,11 @@ export type KeyboardState = {
   demo: boolean
   wireless: boolean
   firmwareVersion: number
+  /**
+   * The keyboard answers (false: asleep, off or out of range behind the
+   * dongle). Reactive.
+   */
+  online: boolean
 }
 
 export type KeyboardAction = {

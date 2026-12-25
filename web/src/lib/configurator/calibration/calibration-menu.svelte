@@ -51,16 +51,20 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   }
 
   async function startTravel() {
+    calibration.busy = true
     try {
       calibration.deepest.clear()
       await keyboard.calibrateTravel(true)
       calibration.step = "travel"
     } catch (err) {
       toast.error(`Could not start calibration: ${err}`)
+    } finally {
+      calibration.busy = false
     }
   }
 
   async function finishTravel() {
+    calibration.busy = true
     try {
       await keyboard.calibrateTravel(false)
       // leave calibration mode only once the keyboard confirmed the stop
@@ -70,6 +74,8 @@ this program. If not, see <https://www.gnu.org/licenses/>.
       if (!travelQuery.stagedTravel.dirty) travelQuery.travel.refetch()
     } catch (err) {
       toast.error(`Could not finish calibration (press Finish again): ${err}`)
+    } finally {
+      calibration.busy = false
     }
   }
 </script>
