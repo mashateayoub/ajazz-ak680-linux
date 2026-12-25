@@ -66,7 +66,11 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   const scheduleAuto = () => {
     clearTimeout(plugTimer)
     plugTimer = setTimeout(() => {
-      if (!keyboard) void handleConnect({ auto: true })
+      if (keyboard) return
+      // an attempt still running (e.g. on a dongle that can't reach the
+      // keyboard) may fail: keep the request until it settles
+      if (connecting) scheduleAuto()
+      else void handleConnect({ auto: true })
     }, PLUG_DELAY)
   }
 
