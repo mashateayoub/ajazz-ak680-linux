@@ -102,7 +102,7 @@ export function encodeMacro(macro: Macro): Uint8Array {
     const short = e.delay <= 127 ? e.delay : 0
     const long = short === 0 ? u16 : []
     if (e.type === "move") {
-      range(Math.abs(e.dx) <= 127 && Math.abs(e.dy) <= 127, "mouse move")
+      range(s8(e.dx) === e.dx && s8(e.dy) === e.dy, "mouse move")
       out.push(MOVE, short, e.dx & 0xff, e.dy & 0xff, ...long)
       continue
     }
