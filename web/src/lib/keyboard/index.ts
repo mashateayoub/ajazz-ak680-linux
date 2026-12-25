@@ -85,6 +85,14 @@ export type KeyboardAction = {
     fn?: FnContext
   }): Promise<void>
 
+  /*
+   * One layer at a time, whatever the keyboard is set to at the moment (backup
+   * and restore). `getKeymap` and `setKey` are for editing.
+   */
+  getBaseLayer(profile: number): Promise<Keycode[]>
+  getFnLayer(fn: FnContext): Promise<Keycode[]>
+  setFnKey(fn: FnContext, key: number, keycode: Keycode): Promise<void>
+
   /** Per-key travel settings of the active profile (0.01 mm units). */
   getTravel(): Promise<KeyTravel[]>
   /*

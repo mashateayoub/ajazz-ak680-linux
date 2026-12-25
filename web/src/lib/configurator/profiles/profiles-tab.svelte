@@ -16,9 +16,14 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 <script lang="ts">
   import { DownloadIcon, UploadIcon } from "@lucide/svelte"
   import { usesSubLayers } from "$lib/ajazz/advanced"
-  import type { KeyTravel } from "$lib/ajazz/device"
   import { decodeMacroKeycode } from "$lib/ajazz/macros"
-  import { MATRIX_SIZE, RAPID_TRIGGER } from "$lib/ajazz/protocol"
+  import { RAPID_TRIGGER } from "$lib/ajazz/protocol"
+  import { pickJson, saveJson } from "$lib/backup/file"
+  import {
+    invalidTravel,
+    profileFileSchema,
+    type ProfileFile,
+  } from "$lib/backup/schema"
   import FixedScrollArea from "$lib/components/fixed-scroll-area.svelte"
   import { Button } from "$lib/components/ui/button"
   import { keyboardContext, LAYER_BASE } from "$lib/keyboard"
@@ -32,6 +37,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   import { settingsQueryContext } from "../queries/settings-query.svelte"
   import { pendingChangesContext } from "../queries/staged.svelte"
   import { travelQueryContext } from "../queries/travel-query.svelte"
+  import BackupPanel from "./backup-panel.svelte"
 
   const {
     class: className,
@@ -48,35 +54,6 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   const settingsQuery = settingsQueryContext.get()
   const { current: activeProfile } = $derived(profileQuery.profile)
   let busy = $state(false)
-
-  const u8 = z.int().min(0).max(255)
-  const u16 = z.int().min(0).max(0xffff)
-  const profileFileSchema = z.object({
-    format: z.literal("ajazz-config-profile"),
-    version: z.literal(1),
-    keyboard: z.string(),
-    keymap: z.array(z.int().min(0).max(0xffffffff)).length(MATRIX_SIZE),
-    travel: z
-      .array(
-        z.object({
-          actuation: u16,
-          release: u16,
-          rtPress: u16,
-          rtRelease: u16,
-          deadZone: u16,
-          mode: u8,
-        }),
-      )
-      .length(MATRIX_SIZE),
-    lighting: z.object({
-      mode: u8,
-      brightness: u8,
-      speed: u8,
-      option: u8,
-      rainbow: z.boolean(),
-      rgb: z.tuple([u8, u8, u8]),
-    }),
-  })
 
   async function exportActive() {
     // the snapshot must not mix in an Apply running at the same time
@@ -99,7 +76,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
         if ((await keyboard.getProfile()) !== profile) {
           throw new Error("the keyboard switched profile while reading")
         }
-        const data: z.infer<typeof profileFileSchema> = {
+        const data: ProfileFile = {
           format: "ajazz-config-profile",
           version: 1,
           keyboard: name,
@@ -107,15 +84,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
           travel,
           lighting,
         }
-        const a = document.createElement("a")
-        a.href = URL.createObjectURL(
-          new Blob([JSON.stringify(data, null, 1)], {
-            type: "application/json",
-          }),
-        )
-        a.download = `${name}-profile-${profile + 1}.json`
-        a.click()
-        URL.revokeObjectURL(a.href)
+        saveJson(`${name}-profile-${profile + 1}.json`, data)
       })
     } catch (err) {
       toast.error(`Export failed: ${err}`)
@@ -124,43 +93,12 @@ this program. If not, see <https://www.gnu.org/licenses/>.
     }
   }
 
-  /**
-   * Values must fit the keyboard's real travel (0.01 mm units) on every
-   * physical key; unused matrix slots keep whatever the export contained.
-   */
-  function invalidTravel(travel: KeyTravel[]): string | null {
-    const lim = keyboard.metadata.travel
-    const mm = (v: number) => Math.round(v * 100)
-    const ranges: [keyof KeyTravel, number, number][] = [
-      ["actuation", 1, mm(lim.max)],
-      ["release", 1, mm(lim.max)],
-      ["rtPress", 1, mm(lim.rtMax)],
-      ["rtRelease", 1, mm(lim.rtMax)],
-      ["deadZone", 0, mm(lim.deadZoneMax)],
-    ]
-    for (const { key } of keyboard.metadata.layout.keymap.flat()) {
-      for (const [field, lo, hi] of ranges) {
-        const v = travel[key][field]
-        if (v < lo || v > hi) {
-          const name = keyboard.metadata.keyNames[String(key)] ?? `key ${key}`
-          return `the file has ${field} = ${(v / 100).toFixed(2)} mm on ${name} (allowed ${(lo / 100).toFixed(2)}–${(hi / 100).toFixed(2)} mm); nothing was written`
-        }
-      }
-    }
-    return null
-  }
-
   function importActive() {
     if (pending.dirty || pending.busy) {
       toast.info("Apply or discard your pending changes before importing.")
       return
     }
-    const input = document.createElement("input")
-    input.type = "file"
-    input.accept = "application/json,.json"
-    input.onchange = async () => {
-      const file = input.files?.[0]
-      if (!file) return
+    pickJson(async (file) => {
       // edits staged while the file picker was open
       if (pending.dirty || pending.busy) {
         toast.info("Apply or discard your pending changes before importing.")
@@ -168,8 +106,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
       }
       // no edits can be staged until the import and its reload are done
       await pending.hold(() => importFile(file))
-    }
-    input.click()
+    })
   }
 
   async function importFile(file: File) {
@@ -180,8 +117,8 @@ this program. If not, see <https://www.gnu.org/licenses/>.
       let kept = 0
       try {
         const data = profileFileSchema.parse(JSON.parse(await file.text()))
-        const bad = invalidTravel(data.travel)
-        if (bad) throw new Error(bad)
+        const bad = invalidTravel(keyboard.metadata, data.travel)
+        if (bad) throw new Error(`${bad}; nothing was written`)
         await profileQuery.locked(async () => {
           // everything goes to the profile that was active when import started
           const ensureProfile = async () => {
@@ -330,5 +267,6 @@ this program. If not, see <https://www.gnu.org/licenses/>.
         <UploadIcon /> Import into Active Profile
       </Button>
     </div>
+    <BackupPanel />
   </FixedScrollArea>
 </div>

@@ -13,21 +13,11 @@
  * this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { sameValue } from "$lib/same-value"
 import { Context, type ResourceReturn } from "runed"
 import { toast } from "svelte-sonner"
 
-/** JSON with object keys sorted, so property order doesn't matter. */
-const canonical = (v: unknown): string =>
-  JSON.stringify(v, (_, x) =>
-    x && typeof x === "object" && !Array.isArray(x)
-      ? Object.fromEntries(
-          Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1)),
-        )
-      : x,
-  )
-
-export const sameValue = (a: unknown, b: unknown) =>
-  canonical(a) === canonical(b)
+export { sameValue }
 
 /**
  * Three-way merge: the edits from `base` to `next`, on top of `fresh` (what

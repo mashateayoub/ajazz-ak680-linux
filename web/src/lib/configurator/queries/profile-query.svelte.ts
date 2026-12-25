@@ -73,6 +73,8 @@ export class ProfileQuery {
       async () => {
         try {
           const ret = await this.#keyboard.getProfile()
+          // a backup goes through all profiles and comes back to this one
+          if (this.#touring) return this.#globalState.profile
           // follow on-keyboard profile switches
           if (ret !== this.#globalState.profile) {
             if (this.#pending.forgetProfile())
@@ -118,6 +120,26 @@ export class ProfileQuery {
     } finally {
       this.locks--
     }
+  }
+
+  #touring = false
+
+  /**
+   * Run `fn`, which may switch profiles and, with `writes`, change anything
+   * on the keyboard; everything is read again afterwards.
+   */
+  tour<T>(fn: () => Promise<T>, { writes = false } = {}): Promise<T> {
+    return this.#pending.hold(() =>
+      this.locked(async () => {
+        this.#touring = true
+        try {
+          return await fn()
+        } finally {
+          this.#touring = false
+          if (writes) await this.#refetchAll()
+        }
+      }),
+    )
   }
 
   /** Make `profile` active on the keyboard (travel and lighting follow it). */
