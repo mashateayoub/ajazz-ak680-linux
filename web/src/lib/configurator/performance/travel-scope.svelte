@@ -44,13 +44,14 @@ with the Rapid Trigger distances drawn to scale.
   /** no new frame for this long = the reading is stale */
   const STALE_MS = 2000
 
-  const { metadata } = keyboardContext.get()
+  const keyboard = keyboardContext.get()
+  const { metadata } = keyboard
   const full = mmToUnits(metadata.travel.max)
   const globalState = globalStateContext.get()
   const perf = performanceStateContext.get()
   const liveQuery = liveTravelQueryContext.get()
   const { current: travel } = $derived(travelQueryContext.get().travel)
-  const live = $derived(liveQuery.travel.current)
+  const live = $derived(liveQuery.current)
 
   let autoKey: number | null = $state(null)
   const key = $derived(perf.scopeKey ?? autoKey)
@@ -207,6 +208,13 @@ with the Rapid Trigger distances drawn to scale.
         auto: press any key
       {/if}
     </span>
+    {#if !keyboard.pushesEvents}
+      <span
+        class="text-xs text-muted-foreground"
+        title="The browser was only allowed to use part of the keyboard. Disconnect, then use “Choose another device” once and pick the keyboard again."
+        >· slow feed</span
+      >
+    {/if}
     <label
       class="ml-auto flex cursor-pointer items-center gap-2 text-xs text-muted-foreground"
     >

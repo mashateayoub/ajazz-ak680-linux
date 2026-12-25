@@ -14,6 +14,7 @@
  */
 
 import type { KeyTravel } from "$lib/ajazz/device"
+import type { VendorEvent } from "$lib/ajazz/events"
 import type {
   Battery,
   FnOs,
@@ -44,6 +45,11 @@ export type KeyboardState = {
    * dongle). Reactive.
    */
   online: boolean
+  /**
+   * `onEvent` can deliver something: the browser may read the keyboard's
+   * event interface (a permission given to an older version may lack it).
+   */
+  readonly pushesEvents: boolean
 }
 
 export type KeyboardAction = {
@@ -101,6 +107,12 @@ export type KeyboardAction = {
   setMagnetismMode(mode: MagnetismMode, profile?: number): Promise<void>
   /** Live key travel (0.01 mm) per matrix slot. */
   liveTravel(): Promise<number[]>
+  /**
+   * What the keyboard reports by itself: changes made with its own shortcuts,
+   * and live travel while `setTravelReports(true)`. Returns the unsubscribe.
+   */
+  onEvent(listener: (event: VendorEvent) => void): () => void
+  setTravelReports(on: boolean): Promise<void>
   calibrateRest(on: boolean): Promise<void>
   calibrateTravel(on: boolean): Promise<void>
 

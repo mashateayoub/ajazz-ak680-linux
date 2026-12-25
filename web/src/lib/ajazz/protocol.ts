@@ -357,7 +357,7 @@ export const calibrateRest = (on: boolean) =>
   bit7([CMD.SET_MAGNETISM_CAL, on ? 1 : 0])
 export const calibrateTravel = (on: boolean) =>
   bit7([CMD.SET_MAGNETISM_CALMAX, on ? 1 : 0])
-/** [27, on]: push live key travel as vendor input reports (msg[1] == 0x1B). */
+/** [27, on]: push live key travel as vendor input reports (see events.ts). */
 export const travelReports = (on: boolean) =>
   bit7([CMD.SET_MAGNETISM_REPORT, on ? 1 : 0])
 

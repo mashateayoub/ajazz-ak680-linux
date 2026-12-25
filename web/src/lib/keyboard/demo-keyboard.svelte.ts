@@ -14,6 +14,7 @@
  */
 
 import type { KeyTravel } from "$lib/ajazz/device"
+import type { VendorEvent } from "$lib/ajazz/events"
 import * as P from "$lib/ajazz/protocol"
 import { LAYER_FN, type Keyboard } from "."
 import { knownKeyboards, type KeyboardMetadata } from "./metadata"
@@ -33,6 +34,9 @@ export class DemoKeyboard implements Keyboard {
   readonly demo = true
   readonly wireless = true
   online = $state(true)
+  readonly pushesEvents = true
+  #listeners = new Set<(e: VendorEvent) => void>()
+  #reports: ReturnType<typeof setInterval> | undefined
   readonly firmwareVersion = 0
   readonly metadata: KeyboardMetadata
 
@@ -77,8 +81,31 @@ export class DemoKeyboard implements Keyboard {
     )
   }
 
-  async disconnect() {}
-  async forget() {}
+  async disconnect() {
+    await this.setTravelReports(false)
+  }
+  async forget() {
+    await this.setTravelReports(false)
+  }
+
+  onEvent(listener: (e: VendorEvent) => void) {
+    this.#listeners.add(listener)
+    return () => void this.#listeners.delete(listener)
+  }
+  async setTravelReports(on: boolean) {
+    clearInterval(this.#reports)
+    this.#reports = undefined
+    if (!on) return
+    let last = new Array<number>(P.MATRIX_SIZE).fill(0)
+    this.#reports = setInterval(() => {
+      const now = this.#depths()
+      now.forEach((travel, key) => {
+        if (travel !== last[key])
+          for (const f of this.#listeners) f({ type: "travel", key, travel })
+      })
+      last = now
+    }, 8)
+  }
 
   async factoryReset() {
     this.#keymaps = this.#keymaps.map(() => [...this.metadata.defaultMatrix])
@@ -159,8 +186,7 @@ export class DemoKeyboard implements Keyboard {
     this.#mode = { ...mode }
   }
   /** A strafing player: W held with Rapid Trigger jitter, A/D tapped in turn. */
-  async liveTravel() {
-    await new Promise((r) => setTimeout(r, 40))
+  #depths() {
     const t = performance.now() / 1000
     const tap = (phase: number) => {
       const p = (t + phase) % 1.4
@@ -173,6 +199,10 @@ export class DemoKeyboard implements Keyboard {
     out[9] = tap(0) // A
     out[21] = tap(0.7) // D
     return out
+  }
+  async liveTravel() {
+    await new Promise((r) => setTimeout(r, 40))
+    return this.#depths()
   }
   async calibrateRest() {}
   async calibrateTravel() {}

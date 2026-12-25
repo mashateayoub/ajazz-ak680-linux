@@ -342,6 +342,11 @@ export class AjazzDevice {
     return this.array(P.Sub.LIVE_TRAVEL)
   }
 
+  /** Have the keyboard push every travel change as a vendor event. */
+  async setTravelReports(on: boolean) {
+    await this.w(P.travelReports(on))
+  }
+
   async calibrateRest(on: boolean) {
     await this.w(P.calibrateRest(on))
   }

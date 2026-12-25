@@ -150,11 +150,32 @@ capture) and `upgradeOTAGATT` (BLE firmware update) are not implemented.
 
 ## Vendor events (`watchVender`)
 
-The keyboard reports on-device changes (profile switch, Fn layer, lighting
-mode, magnetic travel adjust …) on the `0xFFFF/0x01` collection of USB
-interface 1 (report ID 5, 31 bytes).  Only that report ID is forwarded;
-keyboard (ID 1) and mouse (ID 6) reports on the same interface are dropped so
-keystrokes never leave the kernel.
+The keyboard reports changes made on the keyboard itself on the `0xFFFF/0x01`
+collection of USB interface 1 (input report ID 5, 31 bytes).  The Linux driver
+forwards only that report ID; keyboard (ID 1) and mouse (ID 6) reports on the
+same interface are dropped so keystrokes never leave the kernel.  The web app
+opens the same interface through WebHID (`decodeVendorEvent` in
+`web/src/lib/ajazz/events.ts`).
+
+Bytes after the report ID (decoder near offset 2474006 of `main_cb7c89f1.js`):
+
+| bytes | meaning |
+|---|---|
+| `1B lo hi key` | live travel of one key: u16 LE, then the matrix index. Sent only after `[27, 1]`, until `[27, 0]` |
+| `01 p 00` | profile switched |
+| `03 x 00`, `03 x 02` | OS mode: bit 1 of `x` set = Mac |
+| `03 x 04`, `03 x 09` | power saving / normal mode |
+| `03 x 08` | Fn layer: low nibble of `x` |
+| `04`–`07 …` | lighting changed (effect, brightness, speed, colour) |
+| `08`–`0B …` | side light changed (not on this keyboard) |
+| `0D 00 00` | factory reset |
+| `0F 01 00` / `0F 00 00` | a long operation started / ended |
+| `13 00 00` | sleep times changed |
+| `1D m …` | magnetism preset: 0 comfort, 1 sensitive, 2 gaming, 3 custom |
+| `2C …`, `2F …`, `80 …` | screen, audio, microphone and program-launch keys |
+
+The events say what changed, not the new values: the UI waits 500 ms for the
+events to settle and reads that setting again.
 
 ## Configuration protocol (AK680 MAX, "keyboard3123")
 
@@ -178,7 +199,7 @@ checksum unless noted; byte 0 is the command, `SET` = n, `GET` = n | 0x80.
 | macro | 11 / 139 | read `[139, n, page 0..3]`; write `[11, n, page, 56, last, 0, 0, chk]` + 56 bytes |
 | Fn layer | 16 / 144 | read one key `[144, os, fnIndex, index]` → keycode at bytes 8..11 (verified); write `[16, os (0 win, 1 mac, 2 android, 3 ios), fnIndex, index, …, k0..k3 at 8..11]` |
 | sleep | 17 / 145 | u16 LE seconds at bytes 8, 10, 12, 14: BT, 2.4 GHz, BT deep, 2.4 GHz deep (0 = never) |
-| live travel push | 27 | `[27, on]` |
+| live travel push | 27 | `[27, on]`; reports arrive as vendor events (see above) |
 | calibration | 28, 30 | rest: `[28,1]`, 2 s, `[28,0]`; full travel: `[30,1]`, press every key, `[30,0]` |
 | magnetism preset | 29 / 157 | `[29, preset (comfort, sensitive, gaming, custom), keyboardDisable, gamepadEnable]` |
 | per-key arrays | 101 / 229 | see below |
