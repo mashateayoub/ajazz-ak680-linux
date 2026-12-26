@@ -73,10 +73,10 @@ this program. If not, see <https://www.gnu.org/licenses/>.
   }
 </script>
 
-<ol class="grid gap-1">
+<ol class="@container grid gap-1">
   {#each events as e, i (i)}
     <li
-      class="group grid grid-cols-[1.5rem_1fr_auto_auto] items-center gap-2 rounded-md border bg-card/60 py-1 pr-1 pl-2"
+      class="group grid grid-cols-[1.5rem_minmax(2.5rem,1fr)_auto_auto] items-center gap-1 rounded-md border bg-card/60 py-1 pr-1 pl-2 @xs:gap-2"
     >
       {#if e.type === "move"}
         <MousePointer2Icon class="size-4 text-muted-foreground" />
@@ -88,11 +88,13 @@ this program. If not, see <https://www.gnu.org/licenses/>.
         <ArrowUpIcon aria-label="Release" class="size-4 text-release" />
       {/if}
       <span class="truncate font-medium">{name(e)}</span>
-      <span class="flex items-center gap-1.5 text-xs text-muted-foreground">
-        then
+      <span
+        class="flex items-center gap-1 text-xs text-muted-foreground @xs:gap-1.5"
+      >
+        <span class="hidden @xs:inline">then</span>
         <Input
           aria-label="Pause after step {i + 1}, ms"
-          class="h-7 w-20 text-right text-foreground"
+          class="h-7 w-15 text-right text-foreground @xs:w-20"
           {disabled}
           max={0xffff}
           min={0}

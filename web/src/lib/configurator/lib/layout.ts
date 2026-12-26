@@ -27,8 +27,9 @@ import {
 import type { Component } from "svelte"
 import type { ConfiguratorTabs } from "../context.svelte"
 
+// fits a 1366×768 laptop, and a 1080p screen at 150 % scaling
 export const MIN_WINDOW_WIDTH = 1024
-export const MIN_WINDOW_HEIGHT = 768
+export const MIN_WINDOW_HEIGHT = 560
 
 export type SidebarTabGroup = {
   group: string
