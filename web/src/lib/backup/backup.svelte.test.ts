@@ -14,7 +14,7 @@
  */
 import { hidKeycode } from "$lib/ajazz/protocol"
 import { DemoKeyboard } from "$lib/keyboard/demo-keyboard.svelte"
-import { knownKeyboards } from "$lib/keyboard/metadata"
+import { keyboardMetadataSchema } from "$lib/keyboard/metadata"
 import { describe, expect, it } from "vitest"
 import {
   backupGaps,
@@ -28,11 +28,39 @@ import {
 const Q = 8
 const W = 14
 const E = 20
-const { metadata } = new DemoKeyboard()
+
+// made up: the real layout is generated and not in a clean checkout
+const metadata = keyboardMetadataSchema.parse({
+  name: "Test",
+  deviceIds: [1],
+  vendorId: 1,
+  productIds: { dongle: 1, wired: [2] },
+  travel: {
+    max: 3.5,
+    changeMax: 1,
+    step: 0.01,
+    deadZoneMax: 1,
+    deadZoneStep: 0.01,
+    rtMin: 0.01,
+    rtMax: 1,
+  },
+  layout: { keymap: [[{ key: Q }, { key: W }, { key: E }]] },
+  keyNames: { [Q]: "Q", [W]: "W", [E]: "E" },
+  defaultMatrix: Array.from({ length: 128 }, (_, i) =>
+    i === Q
+      ? hidKeycode(20)
+      : i === W
+        ? hidKeycode(26)
+        : i === E
+          ? hidKeycode(8)
+          : 0,
+  ),
+})
+const newKeyboard = () => new DemoKeyboard(metadata)
 
 /** A keyboard with something set everywhere, on profile 3. */
 async function configured() {
-  const kb = new DemoKeyboard()
+  const kb = newKeyboard()
   await kb.setKey({ profile: 1, layer: 0, key: Q, keycode: hidKeycode(29) })
   await kb.setFnKey({ os: "mac", fnIndex: 0 }, Q, hidKeycode(30))
   await kb.setProfile(1)
@@ -82,10 +110,10 @@ async function configured() {
   })
   return kb
 }
-const reread = (b: Backup, kb = new DemoKeyboard()) =>
+const reread = (b: Backup, kb = newKeyboard()) =>
   parseBackup(JSON.stringify(b), kb)
 
-describe.skipIf(knownKeyboards.length === 0)("backup", () => {
+describe("backup", () => {
   it("holds everything, and leaves the keyboard on its profile", async () => {
     const kb = await configured()
     const steps: number[] = []
@@ -105,7 +133,7 @@ describe.skipIf(knownKeyboards.length === 0)("backup", () => {
 
   it("restores a keyboard after a reset", async () => {
     const backup = reread(await createBackup(await configured()))
-    const kb = new DemoKeyboard()
+    const kb = newKeyboard()
     const { before, differences } = await restoreBackup(kb, backup)
     expect(differences).toEqual([])
     expect(await kb.getProfile()).toBe(2)
@@ -141,7 +169,7 @@ describe.skipIf(knownKeyboards.length === 0)("backup", () => {
   })
 
   it("is refused for another keyboard, and if it isn't one", async () => {
-    const kb = new DemoKeyboard()
+    const kb = newKeyboard()
     const backup = await createBackup(kb)
     const text = (b: unknown) => () => parseBackup(JSON.stringify(b), kb)
     expect(text(backup)).not.toThrow()
