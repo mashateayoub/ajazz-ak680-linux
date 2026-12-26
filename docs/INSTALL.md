@@ -137,6 +137,9 @@ systemctl --user restart ajazz-config
 systemctl --user status ajazz-config
 ```
 
+**"Your window is too small"**: the app needs 1024 × 560 pixels. Make the window
+larger, or zoom out with <kbd>Ctrl</kbd> + <kbd>-</kbd>.
+
 **`ajazz-config: command not found`**: `~/.local/bin` is not in your `PATH`. Use the
 menu entry, or run `~/.local/bin/ajazz-config`.
 
